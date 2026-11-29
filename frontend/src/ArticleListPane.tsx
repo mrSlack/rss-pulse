@@ -22,13 +22,14 @@ type Props = {
   onChoose: (article: Article) => void;
   onToggleRead: (article: Article) => void;
   onToggleSaved: (article: Article) => void;
+  onToggleLiked: (article: Article) => void;
   onLoadMore: () => void;
 };
 
 /** The article list with its toolbar; loads the next page near the end. */
 export function ArticleListPane({
   filter, search, locale, feeds, articles, selectedId, loading, hasMore, loadingMore, loadMoreFailed,
-  onToggleUnreadFilter, onMarkAllRead, onAddFeed, onChoose, onToggleRead, onToggleSaved, onLoadMore,
+  onToggleUnreadFilter, onMarkAllRead, onAddFeed, onChoose, onToggleRead, onToggleSaved, onToggleLiked, onLoadMore,
 }: Props) {
   const { t } = useTranslation();
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -60,10 +61,10 @@ export function ArticleListPane({
             <Icon name="check" size={14} />
             <span className="mark-all-label">{t('markAllRead.short')}</span>
           </button>
-          <button className="sort-button" onClick={onToggleUnreadFilter} title={t('filters.toggleUnread')}>
+          {filter !== 'latest' && <button className="sort-button" onClick={onToggleUnreadFilter} title={t('filters.toggleUnread')}>
             <span className={`unread-toggle ${filter === 'unread' ? 'checked' : ''}`}>{filter === 'unread' && <Icon name="check" size={11} />}</span>
             {t('filters.unread')}
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -86,6 +87,7 @@ export function ArticleListPane({
             onChoose={() => onChoose(article)}
             onToggleRead={() => onToggleRead(article)}
             onToggleSaved={() => onToggleSaved(article)}
+            onToggleLiked={() => onToggleLiked(article)}
           />
         ))}
       </div>

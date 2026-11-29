@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { stripMarkup, type Article } from './api';
 import { ArticleTitle } from './ArticleTitle';
 import { Icon, dateLabel, initials } from './AppChrome';
+import { LikeButton } from './LikeButton';
 
 type Props = {
   article: Article;
@@ -11,9 +12,10 @@ type Props = {
   onChoose: () => void;
   onToggleRead: () => void;
   onToggleSaved: () => void;
+  onToggleLiked: () => void;
 };
 
-export function ArticleCard({ article, selected, locale, folderName, onChoose, onToggleRead, onToggleSaved }: Props) {
+export function ArticleCard({ article, selected, locale, folderName, onChoose, onToggleRead, onToggleSaved, onToggleLiked }: Props) {
   const { t } = useTranslation();
   const summary = stripMarkup(article.summary);
 
@@ -49,6 +51,7 @@ export function ArticleCard({ article, selected, locale, folderName, onChoose, o
         <div className="article-card-footer">
           <span className="article-topic">{folderName || t('reader.inbox')}</span>
           <span className="read-time">{t('reader.readTime', { count: Math.max(1, Math.ceil(summary.split(/\s+/).length / 220)) })}</span>
+          <LikeButton article={article} onToggle={onToggleLiked} />
         </div>
       </div>
       <div className="article-actions">

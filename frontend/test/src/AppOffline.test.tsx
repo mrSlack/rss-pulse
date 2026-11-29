@@ -7,7 +7,7 @@ const reader = { id: 3, email: 'reader@example.com', role: 'Reader', refreshInte
 const otherReader = { id: 4, email: 'other@example.com', role: 'Reader', refreshIntervalMinutes: null };
 const article = {
   id: 11, feedId: 1, feedTitle: 'Daily', feedUrl: 'https://example.com/feed.xml', title: 'Stored headline',
-  url: 'https://example.com/a', summary: 'Summary', publishedAt: '2026-10-30T10:00:00Z', isRead: false, isSaved: false,
+  url: 'https://example.com/a', summary: 'Summary', publishedAt: '2026-10-30T10:00:00Z', isRead: false, isSaved: false, likeCount: 0, isLiked: false,
 };
 
 function json(body: unknown, status = 200) {

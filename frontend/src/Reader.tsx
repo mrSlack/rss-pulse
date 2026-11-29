@@ -223,6 +223,7 @@ export function Reader({ user, theme, onToggleTheme, onUserUpdated, onSignOut, o
               onChoose={(article) => void feed.chooseArticle(article)}
               onToggleRead={(article) => void feed.toggleRead(article)}
               onToggleSaved={(article) => void feed.toggleSaved(article)}
+              onToggleLiked={(article) => void feed.toggleLiked(article)}
               onLoadMore={() => void feed.loadMore()}
             />
             {selectedArticle && <ReaderPane
@@ -231,6 +232,7 @@ export function Reader({ user, theme, onToggleTheme, onUserUpdated, onSignOut, o
               onClose={() => feed.setSelectedId(null)}
               onToggleRead={() => void feed.toggleRead(selectedArticle)}
               onToggleSaved={() => void feed.toggleSaved(selectedArticle)}
+              onToggleLiked={() => void feed.toggleLiked(selectedArticle)}
             />}
           </div>
           </>}
