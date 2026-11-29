@@ -104,3 +104,30 @@ func containsErrorCode(body, code string) bool {
 	}
 	return json.Unmarshal([]byte(body), &parsed) == nil && parsed.Code == code
 }
+
+func TestMarkReadLatestMarksOnlyTheWindow(t *testing.T) {
+	pool, adminID, _ := isolatedAPIDatabase(t)
+	handler := httpapi.New(store.New(pool), syncer.NewControl(), false)
+	cookie := loginForTest(t, handler, "admin@example.com", "a-long-admin-password", false)
+	recent := seedPagingArticles(t, pool, adminID, "window", time.Now().UTC().Add(-time.Hour), 3)
+	old := seedPagingArticles(t, pool, adminID, "old", time.Now().UTC().Add(-8*24*time.Hour), 1)[0]
+	// Every unread article of the fixture except old lies in the 7-day window.
+	want := len(unreadArticleIDs(t, pool, adminID)) - 1
+	body := `{"filter":"latest","upToId":` + intString(old) + `}`
+	response := authenticatedRequest(t, handler, http.MethodPost, "/api/articles/mark-read", body, cookie)
+	var decoded struct {
+		Marked int `json:"marked"`
+	}
+	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &decoded) != nil || decoded.Marked != want {
+		t.Fatalf("mark-read latest = %d %s, want 200 marked=%d", response.Code, response.Body.String(), want)
+	}
+	unread := unreadArticleIDs(t, pool, adminID)
+	for _, id := range recent {
+		if unread[id] {
+			t.Fatalf("article %d in the window stayed unread", id)
+		}
+	}
+	if len(unread) != 1 || !unread[old] {
+		t.Fatalf("unread after mark-read = %v, want only the article %d outside the window", unread, old)
+	}
+}

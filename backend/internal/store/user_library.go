@@ -149,6 +149,11 @@ func (s *Store) DeleteFolderForUser(ctx context.Context, userID, folderID int64,
 		if _, err := tx.Exec(ctx, `DELETE FROM user_article_states state USING articles a, user_feeds uf WHERE state.user_id=$1 AND state.article_id=a.id AND a.feed_source_id=uf.feed_source_id AND uf.user_id=$1 AND uf.folder_id=$2`, userID, folderID); err != nil {
 			return err
 		}
+		// Likes go with the subscription like the reading state; the count
+		// triggers lower like_count and rank_key of the affected articles.
+		if _, err := tx.Exec(ctx, `DELETE FROM article_likes l USING articles a, user_feeds uf WHERE l.user_id=$1 AND l.article_id=a.id AND a.feed_source_id=uf.feed_source_id AND uf.user_id=$1 AND uf.folder_id=$2`, userID, folderID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM user_feeds WHERE user_id=$1 AND folder_id=$2`, userID, folderID); err != nil {
 			return err
 		}
@@ -373,25 +378,52 @@ func (s *Store) ListArticlesForUser(ctx context.Context, userID int64, filter st
 	return result, rows.Err()
 }
 
+// UpdateArticleForUser changes the user's read, saved and liked state of an
+// article of their subscriptions. Read and saved changes alone (the frequent
+// case: opening an article) need no transaction; a like change runs the
+// subscription check and all writes in one, so a like is never stored for an
+// article the user cannot see.
 func (s *Store) UpdateArticleForUser(ctx context.Context, userID, articleID int64, isRead, isSaved, isLiked *bool) (Article, error) {
+	if isLiked == nil {
+		if err := updateArticleState(ctx, s.pool, userID, articleID, isRead, isSaved, nil); err != nil {
+			return Article{}, err
+		}
+		return s.GetArticleForUser(ctx, userID, articleID)
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Article{}, err
 	}
 	defer tx.Rollback(ctx)
-	var subscribed bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM articles a JOIN user_feeds uf ON uf.feed_source_id = a.feed_source_id WHERE a.id = $1 AND uf.user_id = $2)`, articleID, userID).Scan(&subscribed); err != nil {
+	if err := updateArticleState(ctx, tx, userID, articleID, isRead, isSaved, isLiked); err != nil {
 		return Article{}, err
 	}
+	if err := tx.Commit(ctx); err != nil {
+		return Article{}, err
+	}
+	return s.GetArticleForUser(ctx, userID, articleID)
+}
+
+// articleStateExecutor is satisfied by both the pool and a transaction.
+type articleStateExecutor interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func updateArticleState(ctx context.Context, db articleStateExecutor, userID, articleID int64, isRead, isSaved, isLiked *bool) error {
+	var subscribed bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM articles a JOIN user_feeds uf ON uf.feed_source_id = a.feed_source_id WHERE a.id = $1 AND uf.user_id = $2)`, articleID, userID).Scan(&subscribed); err != nil {
+		return err
+	}
 	if !subscribed {
-		return Article{}, ErrNotFound
+		return ErrNotFound
 	}
 	if isRead != nil || isSaved != nil {
-		if _, err := tx.Exec(ctx, `INSERT INTO user_article_states (user_id, article_id, is_read, is_saved)
+		if _, err := db.Exec(ctx, `INSERT INTO user_article_states (user_id, article_id, is_read, is_saved)
 			VALUES ($1, $2, COALESCE($3, FALSE), COALESCE($4, FALSE))
 			ON CONFLICT (user_id, article_id) DO UPDATE SET
 			is_read = COALESCE($3, user_article_states.is_read), is_saved = COALESCE($4, user_article_states.is_saved), updated_at = NOW()`, userID, articleID, isRead, isSaved); err != nil {
-			return Article{}, err
+			return err
 		}
 	}
 	if isLiked != nil {
@@ -399,14 +431,11 @@ func (s *Store) UpdateArticleForUser(ctx context.Context, userID, articleID int6
 		if *isLiked {
 			query = `INSERT INTO article_likes (user_id, article_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`
 		}
-		if _, err := tx.Exec(ctx, query, userID, articleID); err != nil {
-			return Article{}, err
+		if _, err := db.Exec(ctx, query, userID, articleID); err != nil {
+			return err
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return Article{}, err
-	}
-	return s.GetArticleForUser(ctx, userID, articleID)
+	return nil
 }
 
 func (s *Store) GetArticleForUser(ctx context.Context, userID, articleID int64) (Article, error) {
