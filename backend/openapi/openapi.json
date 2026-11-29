@@ -1371,9 +1371,11 @@
                 "all",
                 "unread",
                 "today",
-                "saved"
+                "saved",
+                "latest"
               ],
-              "default": "all"
+              "default": "all",
+              "description": "`latest` lists unread articles of the last 7 days, ranked by likes with 25% decay per day."
             }
           },
           {
@@ -1544,6 +1546,9 @@
                   },
                   "isSaved": {
                     "type": "boolean"
+                  },
+                  "isLiked": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -1661,9 +1666,10 @@
                       "all",
                       "unread",
                       "today",
-                      "saved"
+                      "saved",
+                      "latest"
                     ],
-                    "description": "Empty means `all`."
+                    "description": "Empty means `all`. `latest` covers unread articles of the last 7 days."
                   },
                   "feedId": {
                     "type": "integer",
@@ -3714,7 +3720,9 @@
           "summary",
           "publishedAt",
           "isRead",
-          "isSaved"
+          "isSaved",
+          "likeCount",
+          "isLiked"
         ],
         "properties": {
           "id": {
@@ -3749,6 +3757,13 @@
             "type": "boolean"
           },
           "isSaved": {
+            "type": "boolean"
+          },
+          "likeCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "isLiked": {
             "type": "boolean"
           }
         }
