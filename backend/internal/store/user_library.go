@@ -340,7 +340,8 @@ func (s *Store) ListArticlesForUser(ctx context.Context, userID int64, filter st
 		args = append([]any{pgx.QueryExecModeCacheDescribe}, args...)
 	}
 	rows, err := s.pool.Query(ctx, `SELECT a.id, uf.id, COALESCE(uf.title_override, fs.title), fs.url, a.title, a.url, a.summary, a.published_at,
-		COALESCE(state.is_read, FALSE), COALESCE(state.is_saved, FALSE)
+		COALESCE(state.is_read, FALSE), COALESCE(state.is_saved, FALSE),
+		a.like_count, EXISTS(SELECT 1 FROM article_likes l WHERE l.user_id = uf.user_id AND l.article_id = a.id), COALESCE(a.rank_key, 0)
 		FROM articles a JOIN user_feeds uf ON uf.feed_source_id = a.feed_source_id
 		JOIN feed_sources fs ON fs.id = a.feed_source_id
 		LEFT JOIN user_article_states state ON state.user_id = uf.user_id AND state.article_id = a.id
@@ -353,7 +354,7 @@ func (s *Store) ListArticlesForUser(ctx context.Context, userID int64, filter st
 	result := make([]Article, 0)
 	for rows.Next() {
 		var article Article
-		if err := rows.Scan(&article.ID, &article.FeedID, &article.FeedTitle, &article.FeedURL, &article.Title, &article.URL, &article.Summary, &article.PublishedAt, &article.IsRead, &article.IsSaved); err != nil {
+		if err := rows.Scan(&article.ID, &article.FeedID, &article.FeedTitle, &article.FeedURL, &article.Title, &article.URL, &article.Summary, &article.PublishedAt, &article.IsRead, &article.IsSaved, &article.LikeCount, &article.IsLiked, &article.RankKey); err != nil {
 			return nil, err
 		}
 		result = append(result, article)
@@ -361,18 +362,37 @@ func (s *Store) ListArticlesForUser(ctx context.Context, userID int64, filter st
 	return result, rows.Err()
 }
 
-func (s *Store) UpdateArticleForUser(ctx context.Context, userID, articleID int64, isRead, isSaved *bool) (Article, error) {
+func (s *Store) UpdateArticleForUser(ctx context.Context, userID, articleID int64, isRead, isSaved, isLiked *bool) (Article, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Article{}, err
+	}
+	defer tx.Rollback(ctx)
 	var subscribed bool
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM articles a JOIN user_feeds uf ON uf.feed_source_id = a.feed_source_id WHERE a.id = $1 AND uf.user_id = $2)`, articleID, userID).Scan(&subscribed); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM articles a JOIN user_feeds uf ON uf.feed_source_id = a.feed_source_id WHERE a.id = $1 AND uf.user_id = $2)`, articleID, userID).Scan(&subscribed); err != nil {
 		return Article{}, err
 	}
 	if !subscribed {
 		return Article{}, ErrNotFound
 	}
-	if _, err := s.pool.Exec(ctx, `INSERT INTO user_article_states (user_id, article_id, is_read, is_saved)
-		VALUES ($1, $2, COALESCE($3, FALSE), COALESCE($4, FALSE))
-		ON CONFLICT (user_id, article_id) DO UPDATE SET
-		is_read = COALESCE($3, user_article_states.is_read), is_saved = COALESCE($4, user_article_states.is_saved), updated_at = NOW()`, userID, articleID, isRead, isSaved); err != nil {
+	if isRead != nil || isSaved != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO user_article_states (user_id, article_id, is_read, is_saved)
+			VALUES ($1, $2, COALESCE($3, FALSE), COALESCE($4, FALSE))
+			ON CONFLICT (user_id, article_id) DO UPDATE SET
+			is_read = COALESCE($3, user_article_states.is_read), is_saved = COALESCE($4, user_article_states.is_saved), updated_at = NOW()`, userID, articleID, isRead, isSaved); err != nil {
+			return Article{}, err
+		}
+	}
+	if isLiked != nil {
+		query := `DELETE FROM article_likes WHERE user_id = $1 AND article_id = $2`
+		if *isLiked {
+			query = `INSERT INTO article_likes (user_id, article_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`
+		}
+		if _, err := tx.Exec(ctx, query, userID, articleID); err != nil {
+			return Article{}, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return Article{}, err
 	}
 	return s.GetArticleForUser(ctx, userID, articleID)
@@ -381,12 +401,13 @@ func (s *Store) UpdateArticleForUser(ctx context.Context, userID, articleID int6
 func (s *Store) GetArticleForUser(ctx context.Context, userID, articleID int64) (Article, error) {
 	var article Article
 	err := s.pool.QueryRow(ctx, `SELECT a.id, uf.id, fs.title, fs.url, a.title, a.url, a.summary, a.published_at,
-		COALESCE(state.is_read, FALSE), COALESCE(state.is_saved, FALSE)
+		COALESCE(state.is_read, FALSE), COALESCE(state.is_saved, FALSE),
+		a.like_count, EXISTS(SELECT 1 FROM article_likes l WHERE l.user_id = uf.user_id AND l.article_id = a.id), COALESCE(a.rank_key, 0)
 		FROM articles a JOIN user_feeds uf ON uf.feed_source_id = a.feed_source_id AND uf.user_id = $2
 		JOIN feed_sources fs ON fs.id = a.feed_source_id
 		LEFT JOIN user_article_states state ON state.user_id = $2 AND state.article_id = a.id
 		WHERE a.id = $1 LIMIT 1`, articleID, userID).
-		Scan(&article.ID, &article.FeedID, &article.FeedTitle, &article.FeedURL, &article.Title, &article.URL, &article.Summary, &article.PublishedAt, &article.IsRead, &article.IsSaved)
+		Scan(&article.ID, &article.FeedID, &article.FeedTitle, &article.FeedURL, &article.Title, &article.URL, &article.Summary, &article.PublishedAt, &article.IsRead, &article.IsSaved, &article.LikeCount, &article.IsLiked, &article.RankKey)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Article{}, ErrNotFound
 	}

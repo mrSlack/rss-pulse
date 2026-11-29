@@ -408,7 +408,7 @@ func TestLegacyFeedMigrationMergesSharedArticlesAndKeepsPrivateState(t *testing.
 		t.Fatalf("reader articles = %#v, want shared article with private default state and reader subscription id", readerArticles)
 	}
 	read := true
-	if _, err := store.New(pool).UpdateArticleForUser(ctx, readerID, readerArticles[0].ID, &read, nil); err != nil {
+	if _, err := store.New(pool).UpdateArticleForUser(ctx, readerID, readerArticles[0].ID, &read, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	adminArticle, err := store.New(pool).ListArticlesForUser(ctx, adminID, "all", nil, nil, "", nil, 20, 0, nil)

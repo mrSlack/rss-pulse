@@ -88,6 +88,9 @@ type Article struct {
 	PublishedAt time.Time `json:"publishedAt"`
 	IsRead      bool      `json:"isRead"`
 	IsSaved     bool      `json:"isSaved"`
+	LikeCount   int       `json:"likeCount"`
+	IsLiked     bool      `json:"isLiked"`
+	RankKey     float64   `json:"-"`
 }
 
 type FeedTarget struct {
