@@ -29,7 +29,7 @@ func (h *Handler) markArticlesRead(w http.ResponseWriter, r *http.Request) {
 	if request.Filter == "" {
 		request.Filter = "all"
 	}
-	if request.Filter != "all" && request.Filter != "unread" && request.Filter != "today" && request.Filter != "saved" {
+	if request.Filter != "all" && request.Filter != "unread" && request.Filter != "today" && request.Filter != "saved" && request.Filter != "latest" {
 		writeError(w, http.StatusBadRequest, "article.filter_invalid", "The article filter is not recognized.")
 		return
 	}
