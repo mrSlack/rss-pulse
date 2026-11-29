@@ -4,8 +4,10 @@ const focusableSelector = 'button:not([disabled]), a[href], input:not([disabled]
 
 /**
  * Keeps keyboard focus inside the dialog element while it is mounted: focuses
- * its first control, cycles Tab and Shift+Tab within it, closes it on Escape,
- * and returns focus to the previously focused element afterwards.
+ * its first control, cycles Tab and Shift+Tab within it, closes it on Escape
+ * (unless a control inside, such as an open list, already handled that key),
+ * and returns focus to the previously focused element afterwards unless focus
+ * has already moved elsewhere (for example into a dialog that replaced it).
  */
 export function useFocusTrap(dialogRef: RefObject<HTMLElement | null>, onClose: () => void) {
   // Captured during the first render, before the dialog takes focus.
@@ -20,6 +22,7 @@ export function useFocusTrap(dialogRef: RefObject<HTMLElement | null>, onClose: 
 
     function handleKeys(event: KeyboardEvent) {
       if (event.key === 'Escape') {
+        if (event.defaultPrevented) return;
         event.preventDefault();
         close();
         return;
@@ -42,7 +45,11 @@ export function useFocusTrap(dialogRef: RefObject<HTMLElement | null>, onClose: 
     document.addEventListener('keydown', handleKeys);
     return () => {
       document.removeEventListener('keydown', handleKeys);
-      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+      // Restore focus only if nothing took it: when another dialog replaces this
+      // one, its autofocused field already has focus and must keep it.
+      const active = document.activeElement;
+      const focusIsFree = !active || active === document.body || !active.isConnected;
+      if (focusIsFree && previouslyFocused?.isConnected) previouslyFocused.focus();
     };
   }, [dialogRef, previouslyFocused]);
 }
