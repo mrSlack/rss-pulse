@@ -151,3 +151,72 @@ func TestLikeRequiresSubscription(t *testing.T) {
 		t.Fatalf("like_count = %d, want 0", got)
 	}
 }
+
+func TestDeleteFolderWithSourcesRemovesTheUsersLikes(t *testing.T) {
+	ctx := context.Background()
+	f := newRetentionFixture(t)
+	var folderID int64
+	if err := f.pool.QueryRow(ctx, `INSERT INTO folders (owner_user_id,name,color) VALUES ($1,'Gone','amber') RETURNING id`, f.readerID).Scan(&folderID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE user_feeds SET folder_id=$2 WHERE user_id=$1 AND feed_source_id=$3`, f.readerID, folderID, f.sourceID); err != nil {
+		t.Fatal(err)
+	}
+	id := f.insertArticle(t, "unsubscribed-like", 1, 1)
+	liked := true
+	for _, userID := range []int64{f.adminID, f.readerID} {
+		if _, err := f.store.UpdateArticleForUser(ctx, userID, id, nil, nil, &liked); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.store.DeleteFolderForUser(ctx, f.readerID, folderID, "delete_sources", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.count(t, `SELECT COUNT(*) FROM article_likes WHERE user_id=$1`, f.readerID); got != 0 {
+		t.Fatalf("likes of the unsubscribed user = %d, want 0", got)
+	}
+	if got := f.count(t, `SELECT COUNT(*) FROM article_likes WHERE user_id=$1 AND article_id=$2`, f.adminID, id); got != 1 {
+		t.Fatalf("likes of the remaining subscriber = %d, want 1", got)
+	}
+	if got := f.count(t, `SELECT like_count FROM articles WHERE id=$1`, id); got != 1 {
+		t.Fatalf("like_count = %d, want 1", got)
+	}
+}
+
+func TestDeleteExpiredArticlesRemovesLikes(t *testing.T) {
+	ctx := context.Background()
+	f := newRetentionFixture(t)
+	old := f.insertArticle(t, "old-liked", 400, 400)
+	if _, err := f.pool.Exec(ctx, `INSERT INTO article_likes (user_id,article_id) VALUES ($1,$3),($2,$3)`, f.adminID, f.readerID, old); err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := f.store.DeleteExpiredArticles(ctx, 180, 5000)
+	if err != nil {
+		t.Fatalf("DeleteExpiredArticles() error = %v", err)
+	}
+	if deleted != 1 {
+		t.Fatalf("deleted = %d, want 1 (a like does not keep an article)", deleted)
+	}
+	if got := f.count(t, `SELECT COUNT(*) FROM article_likes`); got != 0 {
+		t.Fatalf("article_likes = %d, want the deleted article's likes removed", got)
+	}
+}
+
+func TestDeleteUnsubscribedSourcesRemovesLikes(t *testing.T) {
+	ctx := context.Background()
+	f := newRetentionFixture(t)
+	expired := f.unsubscribedSource(t, "https://expired.example/rss", 40, 3)
+	if _, err := f.pool.Exec(ctx, `INSERT INTO article_likes (user_id,article_id) SELECT $1, id FROM articles WHERE feed_source_id=$2`, f.readerID, expired); err != nil {
+		t.Fatal(err)
+	}
+	sources, articles, err := f.store.DeleteUnsubscribedSources(ctx, 30, 2)
+	if err != nil {
+		t.Fatalf("DeleteUnsubscribedSources() error = %v", err)
+	}
+	if sources != 1 || articles != 3 {
+		t.Fatalf("deleted %d sources and %d articles, want 1 and 3", sources, articles)
+	}
+	if got := f.count(t, `SELECT COUNT(*) FROM article_likes`); got != 0 {
+		t.Fatalf("article_likes = %d, want the deleted source's likes removed", got)
+	}
+}
