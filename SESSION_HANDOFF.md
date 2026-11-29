@@ -1,3 +1,14 @@
+# Session handoff — 2026-11-29 (likes and Latest view)
+
+- **State:** branch `feature/likes-latest` (18 commits on `master` e6b7101), not merged, not pushed. Spec `docs/superpowers/specs/2026-11-28-likes-and-latest-design.md`, plan `docs/superpowers/plans/2026-11-28-likes-and-latest.md`; user docs in `docs/PROJECT.md` and READMEs.
+- **Changes:** shared likes (`article_likes`, trigger-maintained `articles.like_count`), Latest filter (`filter=latest`: unread, last 7 days on `published_at` and `created_at`, ordered by stored `rank_key = ln(likes+1) + ln(4/3)·days(LEAST(published_at, created_at))`, rank cursor kind), PATCH `isLiked`, like button in card and reader, sidebar entry, en/de/ru. Likes are removed with deleted folders' sources and with articles (retention), and do not protect articles.
+- **Verified (final tree, checklist at cc6e854, docs-only after):** gofmt/vet/tidy clean, `REQUIRE_INTEGRATION=1 go test ./...` ok; lint, typecheck, 130 unit tests, build; Playwright 28/28 (2 baselines updated: Latest entry, heart outlines). Query plans and 021 timing measured on the seeded 500k-article dataset (see `docs/PROJECT.md` "Performance notes").
+- **Deploy:** migration 021 holds the `articles` lock ~8 s on a 500k-article DB (trigram GIN updates for the ~8.7k backfilled window rows; scales with the window, not the table) — startup delay within the deploy wait.
+- **Known/open:** browser e2e checks Latest/likes against a mocked API only — the real-API e2e stack has no articles (seeding needs e.g. a `pg` devDependency, not added); likes on the old source survive a subscription URL change (same as read/saved; product call); in-flight double-click on like can briefly show a wrong heart; changing the 25 % decay means redefining `pulse_rank_key` and recomputing the 7-day window; watch HOT updates on `articles` if likes get frequent (each non-HOT like touches every index incl. the trigram GIN).
+- **Next:** owner review, merge, deploy with `scripts/update-production.sh`.
+
+---
+
 # Session handoff — 2026-11-01 (round 3: metrics, DB ops, offline robustness)
 
 - **State:** merged into `master` via `ops/integration`: `ops/metrics`, `ops/maintenance-and-db`, `pwa/offline-robustness`, and code-review fixes `review-fix/metrics`, `review-fix/pwa`. Not deployed yet.
