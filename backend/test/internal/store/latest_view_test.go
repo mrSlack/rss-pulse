@@ -26,6 +26,16 @@ func (f retentionFixture) insertArticleAt(t *testing.T, sourceID int64, guid str
 	return id
 }
 
+func (f retentionFixture) insertArticleWithCreated(t *testing.T, guid string, published, created time.Time, likes int) int64 {
+	t.Helper()
+	var id int64
+	if err := f.pool.QueryRow(context.Background(), `INSERT INTO articles (feed_source_id,guid,title,published_at,created_at,like_count)
+		VALUES ($1,$2,$2,$3,$4,$5) RETURNING id`, f.sourceID, guid, published, created, likes).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func articleIDs(articles []store.Article) []int64 {
 	ids := make([]int64, 0, len(articles))
 	for _, article := range articles {
@@ -59,6 +69,10 @@ func seedLatest(t *testing.T, f retentionFixture) (a, b, c, d, e, ff, g int64) {
 func TestLatestOrderFollowsFormula(t *testing.T) {
 	f := newRetentionFixture(t)
 	a, b, c, d, _, _, _ := seedLatest(t, f)
+	now := time.Now().UTC()
+	// Outside the window by either timestamp alone.
+	f.insertArticleWithCreated(t, "old-published", now.Add(-8*24*time.Hour), now, 1000)
+	f.insertArticleWithCreated(t, "old-created", now, now.Add(-8*24*time.Hour), 1000)
 	articles, err := f.store.ListArticlesForUser(context.Background(), f.adminID, "latest", nil, nil, "", nil, 20, 0, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +88,7 @@ func TestLatestPagingByRankCursor(t *testing.T) {
 	base := time.Now().UTC().Truncate(time.Second)
 	for i := 0; i < 7; i++ {
 		// Pairs share time and likes, so their keys are equal.
-		f.insertArticleAt(t, f.sourceID, string(rune('a'+i)), base.Add(-time.Duration(i/2)*time.Hour), i/2)
+		f.insertArticleAt(t, f.sourceID, string(rune('a'+i)), base.Add(-time.Duration(i/2)*time.Hour), 6-i/2)
 	}
 	all, err := f.store.ListArticlesForUser(ctx, f.adminID, "latest", nil, nil, "", nil, 50, 0, nil, nil)
 	if err != nil || len(all) != 7 {
