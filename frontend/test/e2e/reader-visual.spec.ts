@@ -533,11 +533,14 @@ test('subscriptions can be exported and imported as OPML', async ({ page }) => {
   expect(importRequest).toEqual({ contentType: 'text/x-opml', body: opmlDocument });
 });
 
-test('like moves an article up in Latest and opening removes it', async ({ page }) => {
+// UI wiring only: the route mock above keeps likes and read state and orders Latest
+// by like count, so the ordering asserted here comes from the mock, not the API.
+test('Latest lists liked articles first and drops opened ones (mocked API)', async ({ page }) => {
   await prepareReader(page, { articleCount: 4 });
   await page.goto('/');
   const cards = page.locator('.article-card');
   await expect(cards.first()).toBeVisible();
+  const patchResponse = () => page.waitForResponse((response) => response.request().method() === 'PATCH' && /\/api\/articles\/\d+$/.test(new URL(response.url()).pathname));
 
   const latestRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.get('filter') === 'latest');
   await page.getByRole('button', { name: 'Latest' }).click();
@@ -548,9 +551,11 @@ test('like moves an article up in Latest and opening removes it', async ({ page 
   await expect(cards.nth(1)).toContainText('article 3');
 
   const second = cards.nth(1);
-  const like = second.getByRole('button', { name: 'Like' });
+  const like = second.getByRole('button', { name: 'Like', exact: true });
+  const liked = patchResponse();
   await like.click();
-  await expect(second.getByRole('button', { name: 'Remove like' })).toHaveAttribute('aria-pressed', 'true');
+  await liked;
+  await expect(second.getByRole('button', { name: 'Like 1', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(second.locator('.like-count')).toHaveText('1');
 
   // The view is not persisted: reload and open Latest again.
@@ -560,8 +565,10 @@ test('like moves an article up in Latest and opening removes it', async ({ page 
   await expect(cards.first()).toContainText('article 3');
   await expect(cards.first().locator('.like-count')).toHaveText('1');
 
+  const opened = patchResponse();
   await cards.first().locator('.article-card-main').click();
-  await expect(page.getByRole('region', { name: 'Selected article' }).or(page.locator('.reading-pane'))).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Selected article' })).toBeVisible();
+  await opened;
   await page.reload();
   await page.getByRole('button', { name: 'Latest' }).click();
   await expect(cards).toHaveCount(2);
