@@ -61,5 +61,5 @@ CREATE TRIGGER article_likes_count_delete
     AFTER DELETE ON article_likes
     FOR EACH ROW EXECUTE FUNCTION article_likes_count_trigger();
 
-UPDATE articles SET rank_key = pulse_rank_key(0, LEAST(published_at, created_at))
+UPDATE articles SET rank_key = pulse_rank_key(like_count, LEAST(published_at, created_at))
 WHERE published_at >= NOW() - INTERVAL '7 days' AND created_at >= NOW() - INTERVAL '7 days';
