@@ -86,7 +86,7 @@ func (h *Handler) listArticles(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "article.load_failed", "Articles could not be loaded.")
 		return
 	}
-	articles, err := h.store.ListArticlesForUser(r.Context(), user.ID, filter, feedID, folderID, search, since, limit, offset, before)
+	articles, err := h.store.ListArticlesForUser(r.Context(), user.ID, filter, feedID, folderID, search, since, limit, offset, before, nil)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "article.load_failed", "Articles could not be loaded.")
 		return

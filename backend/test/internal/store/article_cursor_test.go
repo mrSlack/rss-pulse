@@ -55,3 +55,46 @@ func TestArticleCursorRejectsMalformedInput(t *testing.T) {
 		})
 	}
 }
+
+func TestRankCursorRoundTrip(t *testing.T) {
+	for _, key := range []float64{-0.5, 0, 12.345678901234567, 1e300} {
+		cursor := store.RankCursor{Key: key, ID: 42}
+		encoded := store.EncodeRankCursor(cursor)
+		decoded, err := store.DecodeRankCursor(encoded)
+		if err != nil || decoded != cursor {
+			t.Fatalf("round trip of %+v = (%+v, %v)", cursor, decoded, err)
+		}
+	}
+}
+
+func TestRankCursorRejectsNonCanonical(t *testing.T) {
+	raw := func(value string) string { return base64.RawURLEncoding.EncodeToString([]byte(value)) }
+	valid := store.EncodeRankCursor(store.RankCursor{Key: 1.5, ID: 7})
+	cases := map[string]string{
+		"empty":         "",
+		"not base64":    "%%%",
+		"padded":        valid + "=",
+		"missing id":    raw("r:3ff8000000000000"),
+		"missing key":   raw("r::7"),
+		"no prefix":     raw("3ff8000000000000:7"),
+		"uppercase hex": raw("r:3FF8000000000000:7"),
+		"leading zero":  raw("r:03ff8000000000000:7"),
+		"zero id":       raw("r:3ff8000000000000:0"),
+		"extra field":   raw("r:3ff8000000000000:7:1"),
+		"date cursor":   store.EncodeArticleCursor(store.ArticleCursor{PublishedAt: time.Unix(1700000000, 0), ID: 7}),
+	}
+	for name, input := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := store.DecodeRankCursor(input); !errors.Is(err, store.ErrInvalidCursor) {
+				t.Fatalf("DecodeRankCursor(%q) error = %v, want ErrInvalidCursor", input, err)
+			}
+		})
+	}
+}
+
+func TestDateCursorRejectsRankCursor(t *testing.T) {
+	encoded := store.EncodeRankCursor(store.RankCursor{Key: 1.5, ID: 7})
+	if _, err := store.DecodeArticleCursor(encoded); !errors.Is(err, store.ErrInvalidCursor) {
+		t.Fatalf("DecodeArticleCursor(rank cursor) error = %v, want ErrInvalidCursor", err)
+	}
+}

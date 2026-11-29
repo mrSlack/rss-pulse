@@ -14,7 +14,7 @@ import (
 func (f dedupFixture) searchGUIDs(t *testing.T, query string) []string {
 	t.Helper()
 	ctx := context.Background()
-	articles, err := f.store.ListArticlesForUser(ctx, f.userID, "all", nil, nil, query, nil, 200, 0, nil)
+	articles, err := f.store.ListArticlesForUser(ctx, f.userID, "all", nil, nil, query, nil, 200, 0, nil, nil)
 	if err != nil {
 		t.Fatalf("ListArticlesForUser(q=%q) error = %v", query, err)
 	}
