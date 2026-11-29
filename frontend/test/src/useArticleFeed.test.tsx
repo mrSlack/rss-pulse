@@ -27,6 +27,8 @@ function article(id: number, publishedAt: string): Article {
     publishedAt,
     isRead: false,
     isSaved: false,
+    likeCount: 0,
+    isLiked: false,
   };
 }
 
@@ -135,5 +137,38 @@ describe('useArticleFeed mark all as read', () => {
       { upTo: '2026-10-31T12:00:00.123456Z' },
     );
     expect(result.current.articles.every((item) => item.isRead)).toBe(true);
+  });
+});
+
+describe('useArticleFeed likes', () => {
+  it('toggleLiked updates optimistically and rolls back on error', async () => {
+    const errors: string[] = [];
+    const onError = (message: string) => { errors.push(message); };
+    const likeOptions = { ...options, onError };
+    apiMock.getArticles.mockResolvedValue(page([{ ...article(1, '2026-10-31T12:00:00Z'), likeCount: 3 }], null));
+    let rejectPatch: (reason: Error) => void = () => {};
+    apiMock.updateArticle.mockImplementation(() => new Promise((_, reject) => { rejectPatch = reject; }));
+    const { result } = renderHook(() => useArticleFeed(allView, likeOptions));
+    await waitFor(() => expect(result.current.articles).toHaveLength(1));
+
+    let pending: Promise<void> = Promise.resolve();
+    act(() => { pending = result.current.toggleLiked(result.current.articles[0]); });
+    expect(result.current.articles[0]).toMatchObject({ likeCount: 4, isLiked: true });
+    expect(apiMock.updateArticle).toHaveBeenCalledWith(1, { isLiked: true });
+
+    await act(async () => { rejectPatch(new Error('boom')); await pending; });
+    expect(result.current.articles[0]).toMatchObject({ likeCount: 3, isLiked: false });
+    expect(errors.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('toggleLiked takes the like state from the server response', async () => {
+    apiMock.getArticles.mockResolvedValue(page([{ ...article(1, '2026-10-31T12:00:00Z'), likeCount: 3 }], null));
+    apiMock.updateArticle.mockResolvedValue({ ...article(1, '2026-10-31T12:00:00Z'), likeCount: 9, isLiked: true });
+    const { result } = renderFeed(allView);
+    await waitFor(() => expect(result.current.articles).toHaveLength(1));
+
+    await act(async () => { await result.current.toggleLiked(result.current.articles[0]); });
+
+    expect(result.current.articles[0]).toMatchObject({ likeCount: 9, isLiked: true });
   });
 });

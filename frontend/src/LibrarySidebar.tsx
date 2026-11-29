@@ -2,9 +2,10 @@ import { useTranslation } from 'react-i18next';
 import type { Feed, Folder, SessionUser } from './api';
 import { Icon, ProfileMenu } from './AppChrome';
 
-export type Filter = 'all' | 'unread' | 'today' | 'saved';
+export type Filter = 'all' | 'unread' | 'today' | 'saved' | 'latest';
 
 const filters: { id: Filter; icon: string }[] = [
+  { id: 'latest', icon: 'sparkle' },
   { id: 'all', icon: 'inbox' },
   { id: 'today', icon: 'clock' },
   { id: 'saved', icon: 'bookmark' },

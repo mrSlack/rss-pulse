@@ -169,6 +169,24 @@ export function useArticleFeed({ filter, feedId, folderId, search }: ArticleView
     }
   }, [onError, t]);
 
+  const patchArticle = useCallback((id: number, changes: Partial<Article>) => {
+    setArticles((current) => current.map((item) => item.id === id ? { ...item, ...changes } : item));
+  }, []);
+
+  const toggleLiked = useCallback(async (article: Article) => {
+    const isLiked = !article.isLiked;
+    patchArticle(article.id, { isLiked, likeCount: Math.max(0, article.likeCount + (isLiked ? 1 : -1)) });
+    try {
+      // A like does not change the loaded order or any counter; the server's
+      // answer replaces the optimistic count (others may have liked meanwhile).
+      const updated = await api.updateArticle(article.id, { isLiked });
+      patchArticle(article.id, { isLiked: updated.isLiked, likeCount: updated.likeCount });
+    } catch (reason) {
+      patchArticle(article.id, { isLiked: article.isLiked, likeCount: article.likeCount });
+      onError(errorMessage(reason, t('errors.articleLike')));
+    }
+  }, [onError, patchArticle, t]);
+
   /**
    * Marks every article of the loaded view as read on the server, bounded by
    * the articles that existed when the list was loaded so articles that
@@ -225,6 +243,7 @@ export function useArticleFeed({ filter, feedId, folderId, search }: ArticleView
     chooseArticle,
     toggleRead,
     toggleSaved,
+    toggleLiked,
     markAllRead,
     selectRelative,
   };

@@ -44,6 +44,8 @@ function article(id: number, overrides: Partial<Article> = {}): Article {
     publishedAt: '2026-10-31T12:00:00Z',
     isRead: false,
     isSaved: false,
+    likeCount: 0,
+    isLiked: false,
     ...overrides,
   };
 }

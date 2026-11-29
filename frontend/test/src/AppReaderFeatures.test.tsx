@@ -38,6 +38,8 @@ function article(id: number, overrides: Partial<Article> = {}): Article {
     publishedAt: `2026-10-31T12:${String(60 - id).padStart(2, '0')}:00.123456Z`,
     isRead: false,
     isSaved: false,
+    likeCount: 0,
+    isLiked: false,
     ...overrides,
   };
 }
@@ -199,5 +201,54 @@ describe('OPML import', () => {
     expect(summary.textContent).toContain('1 feed sent for administrator approval.');
     expect(summary.textContent).toContain('ftp://bad.example/feed — Enter a valid HTTP or HTTPS feed URL.');
     await waitFor(() => expect(apiMock.getFeeds.mock.calls.length).toBe(feedsCalls + 1));
+  });
+});
+
+describe('likes and the Latest view', () => {
+  it('latest view requests filter=latest', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+
+    await user.click(screen.getByRole('button', { name: 'Latest' }));
+
+    await waitFor(() => expect(apiMock.getArticles.mock.calls.some(([params]) => (params as URLSearchParams).get('filter') === 'latest')).toBe(true));
+  });
+
+  it('latest view hides the unread toggle', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect(screen.getByTitle('Toggle unread articles')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Latest' }));
+
+    await waitFor(() => expect(screen.queryByTitle('Toggle unread articles')).toBeNull());
+  });
+
+  it('like button shows the count and toggles aria-pressed', async () => {
+    const user = userEvent.setup();
+    apiMock.getArticles.mockResolvedValue({ items: [article(1, { likeCount: 2 })], hasMore: false, nextCursor: null });
+    apiMock.updateArticle.mockImplementation((id: number) => Promise.resolve(article(id, { likeCount: 3, isLiked: true })));
+    render(<App />);
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    const card = cards()[0];
+    const button = within(card).getByRole('button', { name: 'Like' });
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(button.textContent).toContain('2');
+
+    await user.click(button);
+
+    await waitFor(() => expect(apiMock.updateArticle).toHaveBeenCalledWith(1, { isLiked: true }));
+    const pressed = await within(card).findByRole('button', { name: 'Remove like' });
+    expect(pressed.getAttribute('aria-pressed')).toBe('true');
+    expect(pressed.textContent).toContain('3');
+    expect(document.querySelector('.reading-article')).toBeNull();
+  });
+
+  it('shows no count at zero likes', async () => {
+    render(<App />);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect(within(cards()[0]).getByRole('button', { name: 'Like' }).textContent).toBe('');
   });
 });

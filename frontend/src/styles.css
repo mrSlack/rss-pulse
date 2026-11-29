@@ -179,6 +179,10 @@ a { color: inherit; text-decoration: none; }
 .article-topic { padding: 3px 7px; color: var(--green-dark); background: var(--green-pale); border-radius: 4px; }
 .read-time { color: var(--muted-soft); }
 .article-card.read h2 { color: var(--muted); font-weight: 550; }
+.like-button { display: inline-flex; align-items: center; gap: 4px; min-width: 26px; height: 26px; margin: -6px -4px -6px auto; padding: 0 6px; color: var(--muted-soft); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; background: transparent; border: 0; border-radius: 6px; cursor: pointer; transition: color .15s, background .15s; }
+.like-button:hover, .like-button.liked { color: var(--green); background: var(--green-pale); }
+.like-button.liked svg { fill: currentColor; }
+.like-button.large { height: 30px; margin: 0; padding: 0 8px; color: var(--muted); font-size: 12px; border-radius: 8px; }
 .article-actions { position: absolute; top: 13px; right: 10px; display: flex; gap: 2px; opacity: 0; transition: opacity .15s; }
 .article-card:hover .article-actions, .article-card.selected .article-actions, .article-actions:focus-within { opacity: 1; }
 .read-state-button, .save-button { display: grid; width: 26px; height: 27px; place-items: center; padding: 0; color: #aab4ac; background: transparent; border: 0; border-radius: 6px; cursor: pointer; transition: color .15s, background .15s; }
@@ -512,6 +516,8 @@ a { color: inherit; text-decoration: none; }
 :root[data-theme="dark"] .list-loading { color: var(--muted); }
 :root[data-theme="dark"] .reading-byline strong { color: #d4ddd6; }
 :root[data-theme="dark"] .reading-byline small { color: var(--muted); }
+:root[data-theme="dark"] .like-button { color: #aab7ad; }
+:root[data-theme="dark"] .like-button:hover, :root[data-theme="dark"] .like-button.liked { color: #a0d9af; background: #293b30; }
 :root[data-theme="dark"] .active-save { color: #a0d9af; background: #293b30; }
 :root[data-theme="dark"] .source-note { color: #bac9bd; background: #242d27; border-color: #35463a; }
 :root[data-theme="dark"] .source-note svg { color: var(--green); }

@@ -11,7 +11,7 @@ const reader = { id: 3, email: 'reader@example.com', role: 'Reader', refreshInte
 function article(isRead: boolean) {
   return {
     id: 11, feedId: 1, feedTitle: 'Daily', feedUrl: 'https://example.com/feed.xml', title: 'Headline',
-    url: 'https://example.com/a', summary: 'Summary', publishedAt: '2026-10-30T10:00:00Z', isRead, isSaved: false,
+    url: 'https://example.com/a', summary: 'Summary', publishedAt: '2026-10-30T10:00:00Z', isRead, isSaved: false, likeCount: 0, isLiked: false,
   };
 }
 

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { extractArticleImages, stripMarkup, type Article } from './api';
 import { Icon, dateLabel, initials } from './AppChrome';
 import { ArticleDrawer } from './ArticleDrawer';
+import { LikeButton } from './LikeButton';
 
 type Props = {
   article: Article;
@@ -10,10 +11,11 @@ type Props = {
   onClose: () => void;
   onToggleRead: () => void;
   onToggleSaved: () => void;
+  onToggleLiked: () => void;
 };
 
 /** The selected article in the reading drawer. */
-export function ReaderPane({ article, locale, onClose, onToggleRead, onToggleSaved }: Props) {
+export function ReaderPane({ article, locale, onClose, onToggleRead, onToggleSaved, onToggleLiked }: Props) {
   const { t } = useTranslation();
   const images = useMemo(() => extractArticleImages(article.summary, article.url), [article.summary, article.url]);
   const readLabel = article.isRead ? t('actions.markUnread') : t('actions.markRead');
@@ -23,7 +25,7 @@ export function ReaderPane({ article, locale, onClose, onToggleRead, onToggleSav
       {/* Keyed by article so moving to another article starts at the top. */}
       <section key={article.id} className="reading-pane" aria-label={t('article.selected')}>
         <div className="reading-scroll">
-          <div className="reading-toolbar"><span className="reading-source"><span className={`source-mark source-mark-${Math.abs(article.feedId) % 5}`}>{initials(article.feedTitle)}</span>{article.feedTitle}</span><div className="reading-actions"><button className="icon-button" aria-label={readLabel} title={readLabel} onClick={onToggleRead}><Icon name={article.isRead ? 'inbox' : 'check'} size={17} /></button><button className={`icon-button ${article.isSaved ? 'active-save' : ''}`} aria-label={t('actions.saveArticle')} title={t('actions.saveForLater')} onClick={onToggleSaved}><Icon name="bookmark" size={18} /></button>{article.url && <a className="icon-button" href={article.url} target="_blank" rel="noreferrer" aria-label={t('actions.openOriginal')} title={t('actions.openOriginal')}><Icon name="external" size={17} /></a>}</div></div>
+          <div className="reading-toolbar"><span className="reading-source"><span className={`source-mark source-mark-${Math.abs(article.feedId) % 5}`}>{initials(article.feedTitle)}</span>{article.feedTitle}</span><div className="reading-actions"><button className="icon-button" aria-label={readLabel} title={readLabel} onClick={onToggleRead}><Icon name={article.isRead ? 'inbox' : 'check'} size={17} /></button><button className={`icon-button ${article.isSaved ? 'active-save' : ''}`} aria-label={t('actions.saveArticle')} title={t('actions.saveForLater')} onClick={onToggleSaved}><Icon name="bookmark" size={18} /></button><LikeButton article={article} onToggle={onToggleLiked} large />{article.url && <a className="icon-button" href={article.url} target="_blank" rel="noreferrer" aria-label={t('actions.openOriginal')} title={t('actions.openOriginal')}><Icon name="external" size={17} /></a>}</div></div>
           <div className="reading-article">
             <div className="reading-kicker"><span className="kicker-line" />{article.publishedAt ? new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(article.publishedAt)) : t('article.new')}</div>
             <h2>{article.title}</h2>
