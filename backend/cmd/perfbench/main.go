@@ -153,7 +153,7 @@ func benchIngest(ctx context.Context, pool *pgxpool.Pool, repository *store.Stor
 func benchSearch(ctx context.Context, repository *store.Store, userID int64, queries []string, runs int) {
 	search := func(query string) (time.Duration, int) {
 		start := time.Now()
-		articles, err := repository.ListArticlesForUser(ctx, userID, "all", nil, nil, query, nil, 20, 0, nil)
+		articles, err := repository.ListArticlesForUser(ctx, userID, "all", nil, nil, query, nil, 20, 0, nil, nil)
 		if err != nil {
 			log.Fatal(err)
 		}
