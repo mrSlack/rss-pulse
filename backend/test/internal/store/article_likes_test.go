@@ -2,8 +2,11 @@ package store_test
 
 import (
 	"context"
+	"errors"
 	"math"
 	"testing"
+
+	"github.com/pulse-reader/app/internal/store"
 )
 
 func (f retentionFixture) rankKey(t *testing.T, articleID int64) float64 {
@@ -84,5 +87,67 @@ func TestLikeCountTriggers(t *testing.T) {
 	}
 	if got := f.count(t, `SELECT like_count FROM articles WHERE id=$1`, id); got != 0 {
 		t.Fatalf("like_count after user deletion = %d, want 0", got)
+	}
+}
+
+func TestSetArticleLikedIsIdempotent(t *testing.T) {
+	ctx := context.Background()
+	f := newRetentionFixture(t)
+	id := f.insertArticle(t, "idempotent", 1, 1)
+	liked, unliked := true, false
+	for i := 0; i < 2; i++ {
+		article, err := f.store.UpdateArticleForUser(ctx, f.adminID, id, nil, nil, &liked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if article.LikeCount != 1 || !article.IsLiked {
+			t.Fatalf("after like %d: LikeCount=%d IsLiked=%v, want 1 true", i+1, article.LikeCount, article.IsLiked)
+		}
+	}
+	if got := f.count(t, `SELECT COUNT(*) FROM user_article_states WHERE user_id=$1`, f.adminID); got != 0 {
+		t.Fatalf("like-only update created %d state rows, want 0", got)
+	}
+	for i := 0; i < 2; i++ {
+		article, err := f.store.UpdateArticleForUser(ctx, f.adminID, id, nil, nil, &unliked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if article.LikeCount != 0 || article.IsLiked {
+			t.Fatalf("after unlike %d: LikeCount=%d IsLiked=%v, want 0 false", i+1, article.LikeCount, article.IsLiked)
+		}
+	}
+}
+
+func TestLikeVisibleToOtherSubscriber(t *testing.T) {
+	ctx := context.Background()
+	f := newRetentionFixture(t)
+	id := f.insertArticle(t, "shared", 1, 1)
+	liked := true
+	if _, err := f.store.UpdateArticleForUser(ctx, f.adminID, id, nil, nil, &liked); err != nil {
+		t.Fatal(err)
+	}
+	article, err := f.store.GetArticleForUser(ctx, f.readerID, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if article.LikeCount != 1 || article.IsLiked {
+		t.Fatalf("reader sees LikeCount=%d IsLiked=%v, want 1 false", article.LikeCount, article.IsLiked)
+	}
+}
+
+func TestLikeRequiresSubscription(t *testing.T) {
+	ctx := context.Background()
+	f := newRetentionFixture(t)
+	id := f.insertArticle(t, "unsubscribed", 1, 1)
+	var strangerID int64
+	if err := f.pool.QueryRow(ctx, `INSERT INTO users (email,password_hash,role) VALUES ('stranger@example.com','test-hash','Reader') RETURNING id`).Scan(&strangerID); err != nil {
+		t.Fatal(err)
+	}
+	liked := true
+	if _, err := f.store.UpdateArticleForUser(ctx, strangerID, id, nil, nil, &liked); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("error = %v, want ErrNotFound", err)
+	}
+	if got := f.count(t, `SELECT like_count FROM articles WHERE id=$1`, id); got != 0 {
+		t.Fatalf("like_count = %d, want 0", got)
 	}
 }
