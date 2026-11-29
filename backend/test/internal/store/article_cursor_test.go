@@ -3,6 +3,7 @@ package store_test
 import (
 	"encoding/base64"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -57,11 +58,11 @@ func TestArticleCursorRejectsMalformedInput(t *testing.T) {
 }
 
 func TestRankCursorRoundTrip(t *testing.T) {
-	for _, key := range []float64{-0.5, 0, 12.345678901234567, 1e300} {
-		cursor := store.RankCursor{Key: key, ID: 42}
+	for _, key := range []float64{-0.5, 0, math.Copysign(0, -1), 12.345678901234567, 1e300} {
+		cursor := store.RankCursor{Key: key, ID: math.MaxInt64}
 		encoded := store.EncodeRankCursor(cursor)
 		decoded, err := store.DecodeRankCursor(encoded)
-		if err != nil || decoded != cursor {
+		if err != nil || decoded.ID != cursor.ID || math.Float64bits(decoded.Key) != math.Float64bits(cursor.Key) {
 			t.Fatalf("round trip of %+v = (%+v, %v)", cursor, decoded, err)
 		}
 	}
@@ -89,6 +90,15 @@ func TestRankCursorRejectsNonCanonical(t *testing.T) {
 				t.Fatalf("DecodeRankCursor(%q) error = %v, want ErrInvalidCursor", input, err)
 			}
 		})
+	}
+}
+
+func TestRankCursorRejectsNaNAndInf(t *testing.T) {
+	for _, key := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		encoded := store.EncodeRankCursor(store.RankCursor{Key: key, ID: 7})
+		if _, err := store.DecodeRankCursor(encoded); !errors.Is(err, store.ErrInvalidCursor) {
+			t.Fatalf("DecodeRankCursor(%v) error = %v, want ErrInvalidCursor", key, err)
+		}
 	}
 }
 
