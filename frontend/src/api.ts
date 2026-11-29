@@ -41,6 +41,8 @@ export type Article = {
   publishedAt: string;
   isRead: boolean;
   isSaved: boolean;
+  likeCount: number;
+  isLiked: boolean;
 };
 
 export type ArticlePage = {
@@ -254,7 +256,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
 /** The view the article list shows; also the scope of "mark all as read". */
 export type ArticleQuery = {
-  filter: 'all' | 'unread' | 'today' | 'saved';
+  filter: 'all' | 'unread' | 'today' | 'saved' | 'latest';
   feedId: number | null;
   folderId: number | null;
   q: string;
@@ -333,7 +335,7 @@ export const api = {
       method: 'DELETE',
       body: JSON.stringify(operation),
     }),
-  updateArticle: (id: number, update: { isRead?: boolean; isSaved?: boolean }) =>
+  updateArticle: (id: number, update: { isRead?: boolean; isSaved?: boolean; isLiked?: boolean }) =>
     request<Article>(`/articles/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(update),
