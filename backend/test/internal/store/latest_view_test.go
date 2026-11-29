@@ -86,13 +86,18 @@ func TestLatestPagingByRankCursor(t *testing.T) {
 	ctx := context.Background()
 	f := newRetentionFixture(t)
 	base := time.Now().UTC().Truncate(time.Second)
+	// Rank runs against id order (later articles have fewer likes), and a lone
+	// top-ranked article comes first, so with limit 2 every page boundary after
+	// the first falls inside an equal-key pair and the (rank_key, id) tie-break
+	// is exercised by the cursor. Pages: [top, a2], [a1, b2], [b1, c2], [c1, d].
+	f.insertArticleAt(t, f.sourceID, "top", base, 9)
 	for i := 0; i < 7; i++ {
 		// Pairs share time and likes, so their keys are equal.
 		f.insertArticleAt(t, f.sourceID, string(rune('a'+i)), base.Add(-time.Duration(i/2)*time.Hour), 6-i/2)
 	}
 	all, err := f.store.ListArticlesForUser(ctx, f.adminID, "latest", nil, nil, "", nil, 50, 0, nil, nil)
-	if err != nil || len(all) != 7 {
-		t.Fatalf("single page = %d articles, %v, want 7", len(all), err)
+	if err != nil || len(all) != 8 {
+		t.Fatalf("single page = %d articles, %v, want 8", len(all), err)
 	}
 	var paged []int64
 	var cursor *store.RankCursor
