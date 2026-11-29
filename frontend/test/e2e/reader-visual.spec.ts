@@ -6,7 +6,10 @@ type MockOptions = {
   feedLimitScenario?: boolean;
 };
 
-function mockArticle(number: number, readNumbers: Set<number>) {
+// Shared likes: like count per article number, and the articles the signed-in reader liked.
+type LikeState = { counts: Map<number, number>; liked: Set<number> };
+
+function mockArticle(number: number, readNumbers: Set<number>, likes?: LikeState) {
   return {
     id: number,
     feedId: 1,
@@ -18,20 +21,26 @@ function mockArticle(number: number, readNumbers: Set<number>) {
     publishedAt: `2026-04-15T11:${String(Math.max(0, 60 - number)).padStart(2, '0')}:00Z`,
     isRead: readNumbers.has(number),
     isSaved: number === 3,
+    likeCount: likes?.counts.get(number) ?? 0,
+    isLiked: likes?.liked.has(number) ?? false,
   };
 }
 
 // Mimics the API's keyset paging: articles are ordered newest first (by
 // ascending number here), and `before=c<number>` returns only articles after
 // that one, evaluated against the current server-side read state.
-function articlePage(url: URL, articleCount: number, readNumbers: Set<number>) {
+function articlePage(url: URL, articleCount: number, readNumbers: Set<number>, likes?: LikeState) {
   const limit = Number(url.searchParams.get('limit') || 20);
   const before = url.searchParams.get('before');
   const after = before ? Number(before.slice(1)) : 0;
   const matching = Array.from({ length: articleCount }, (_, index) => index + 1)
     .filter((number) => number > after)
-    .filter((number) => url.searchParams.get('filter') !== 'unread' || !readNumbers.has(number));
-  const items = matching.slice(0, limit).map((number) => mockArticle(number, readNumbers));
+    .filter((number) => !['unread', 'latest'].includes(url.searchParams.get('filter') ?? '') || !readNumbers.has(number));
+  // Latest ranks by likes first, then recency (ascending number is newer here).
+  if (url.searchParams.get('filter') === 'latest') {
+    matching.sort((a, b) => (likes?.counts.get(b) ?? 0) - (likes?.counts.get(a) ?? 0) || a - b);
+  }
+  const items = matching.slice(0, limit).map((number) => mockArticle(number, readNumbers, likes));
   const hasMore = matching.length > limit;
   return { items, hasMore, nextCursor: hasMore ? `c${items[items.length - 1].id}` : null, latestArticleId: articleCount };
 }
@@ -39,6 +48,7 @@ function articlePage(url: URL, articleCount: number, readNumbers: Set<number>) {
 async function prepareReader(page: Page, options: MockOptions = {}) {
   const articleCount = options.articleCount ?? 3;
   const readNumbers = new Set<number>([2]);
+  const likes: LikeState = { counts: new Map(), liked: new Set() };
   // The limit scenario starts one below the 100-feed limit; adding each feed
   // through the dialog would take most of the test timeout.
   let feeds: Array<{ id: number; title: string; url: string; folderId: number | null; folderName: string | null; unreadCount: number; lastCheckedAt: string; lastError: string | null }> = options.feedLimitScenario ? Array.from({ length: 99 }, (_, index) => ({
@@ -120,14 +130,22 @@ async function prepareReader(page: Page, options: MockOptions = {}) {
         status = 503;
         body = { code: 'test.articles_unavailable', error: 'Articles are temporarily unavailable.' };
       } else {
-        body = articlePage(url, articleCount, readNumbers);
+        body = articlePage(url, articleCount, readNumbers, likes);
       }
     } else if (/\/articles\/\d+$/.test(path) && route.request().method() === 'PATCH') {
       const id = Number(path.split('/').pop());
-      const update = route.request().postDataJSON() as { isRead?: boolean };
+      const update = route.request().postDataJSON() as { isRead?: boolean; isLiked?: boolean };
+      if (update.isLiked === true && !likes.liked.has(id)) {
+        likes.liked.add(id);
+        likes.counts.set(id, (likes.counts.get(id) ?? 0) + 1);
+      }
+      if (update.isLiked === false && likes.liked.has(id)) {
+        likes.liked.delete(id);
+        likes.counts.set(id, (likes.counts.get(id) ?? 1) - 1);
+      }
       if (update.isRead === true) readNumbers.add(id);
       if (update.isRead === false) readNumbers.delete(id);
-      body = mockArticle(id, readNumbers);
+      body = mockArticle(id, readNumbers, likes);
     } else if (path.endsWith('/refresh')) {
       body = { running: false };
     }
@@ -513,4 +531,39 @@ test('subscriptions can be exported and imported as OPML', async ({ page }) => {
   await expect(summary).toContainText('1 feed skipped');
   await expect(summary).toContainText('not a url — Enter a valid HTTP or HTTPS feed URL.');
   expect(importRequest).toEqual({ contentType: 'text/x-opml', body: opmlDocument });
+});
+
+test('like moves an article up in Latest and opening removes it', async ({ page }) => {
+  await prepareReader(page, { articleCount: 4 });
+  await page.goto('/');
+  const cards = page.locator('.article-card');
+  await expect(cards.first()).toBeVisible();
+
+  const latestRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.get('filter') === 'latest');
+  await page.getByRole('button', { name: 'Latest' }).click();
+  await latestRequest;
+  // Article 2 is read in the fixture, so Latest lists 1, 3, 4 by recency.
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(0)).toContainText('article 1');
+  await expect(cards.nth(1)).toContainText('article 3');
+
+  const second = cards.nth(1);
+  const like = second.getByRole('button', { name: 'Like' });
+  await like.click();
+  await expect(second.getByRole('button', { name: 'Remove like' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(second.locator('.like-count')).toHaveText('1');
+
+  // The view is not persisted: reload and open Latest again.
+  await page.reload();
+  await page.getByRole('button', { name: 'Latest' }).click();
+  await expect(cards).toHaveCount(3);
+  await expect(cards.first()).toContainText('article 3');
+  await expect(cards.first().locator('.like-count')).toHaveText('1');
+
+  await cards.first().locator('.article-card-main').click();
+  await expect(page.getByRole('region', { name: 'Selected article' }).or(page.locator('.reading-pane'))).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Latest' }).click();
+  await expect(cards).toHaveCount(2);
+  await expect(page.locator('.article-list')).not.toContainText('article 3');
 });
