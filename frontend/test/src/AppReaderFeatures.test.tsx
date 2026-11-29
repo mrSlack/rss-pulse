@@ -226,29 +226,31 @@ describe('likes and the Latest view', () => {
     await waitFor(() => expect(screen.queryByTitle('Toggle unread articles')).toBeNull());
   });
 
-  it('like button shows the count and toggles aria-pressed', async () => {
+  it('like button names the action and count and toggles aria-pressed', async () => {
     const user = userEvent.setup();
     apiMock.getArticles.mockResolvedValue({ items: [article(1, { likeCount: 2 })], hasMore: false, nextCursor: null });
     apiMock.updateArticle.mockImplementation((id: number) => Promise.resolve(article(id, { likeCount: 3, isLiked: true })));
     render(<App />);
     await waitFor(() => expect(cards()).toHaveLength(1));
     const card = cards()[0];
-    const button = within(card).getByRole('button', { name: 'Like' });
+    const button = within(card).getByRole('button', { name: 'Like 2' });
     expect(button.getAttribute('aria-pressed')).toBe('false');
-    expect(button.textContent).toContain('2');
+    expect(button.hasAttribute('aria-label')).toBe(false);
+    expect(button.getAttribute('title')).toBe('Like');
 
     await user.click(button);
 
     await waitFor(() => expect(apiMock.updateArticle).toHaveBeenCalledWith(1, { isLiked: true }));
-    const pressed = await within(card).findByRole('button', { name: 'Remove like' });
+    const pressed = await within(card).findByRole('button', { name: 'Like 3' });
     expect(pressed.getAttribute('aria-pressed')).toBe('true');
-    expect(pressed.textContent).toContain('3');
+    expect(pressed.getAttribute('title')).toBe('Remove like');
     expect(document.querySelector('.reading-article')).toBeNull();
   });
 
   it('shows no count at zero likes', async () => {
     render(<App />);
     await waitFor(() => expect(cards()).toHaveLength(3));
-    expect(within(cards()[0]).getByRole('button', { name: 'Like' }).textContent).toBe('');
+    const button = within(cards()[0]).getByRole('button', { name: 'Like' });
+    expect(button.querySelector('.like-count')).toBeNull();
   });
 });
