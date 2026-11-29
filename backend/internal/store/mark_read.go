@@ -37,13 +37,13 @@ func (q *articleQuery) add(value any) string {
 	return "$" + itoa(len(q.args))
 }
 
-// newArticleQuery returns the conditions for filter. The user ID is always $1.
 const unreadCondition = "COALESCE(state.is_read, FALSE) = FALSE"
 
 // latestWindow is how far back the Latest view looks, by both publication and
 // ingestion time.
 const latestWindow = "NOW() - INTERVAL '7 days'"
 
+// newArticleQuery returns the conditions for filter. The user ID is always $1.
 func newArticleQuery(userID int64, filter ArticleFilter) *articleQuery {
 	q := &articleQuery{conditions: []string{"uf.user_id = $1"}, args: []any{userID}}
 	switch filter.Filter {
