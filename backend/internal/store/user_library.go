@@ -318,9 +318,19 @@ func (s *Store) UpdateFeedForUser(ctx context.Context, userID, feedID, sourceID 
 // id DESC) order so callers can detect another page. With a non-nil before
 // cursor (keyset paging) only articles strictly after that position are
 // returned and offset is ignored; offset paging is kept for older clients.
-func (s *Store) ListArticlesForUser(ctx context.Context, userID int64, filter string, feedID, folderID *int64, query string, since *time.Time, limit, offset int, before *ArticleCursor) ([]Article, error) {
+// The "latest" filter orders by (rank_key DESC, id DESC) instead and pages
+// with rankBefore; it ignores before. Other filters ignore rankBefore.
+func (s *Store) ListArticlesForUser(ctx context.Context, userID int64, filter string, feedID, folderID *int64, query string, since *time.Time, limit, offset int, before *ArticleCursor, rankBefore *RankCursor) ([]Article, error) {
 	q := newArticleQuery(userID, ArticleFilter{Filter: filter, FeedID: feedID, FolderID: folderID, Query: query, Since: since})
-	if before != nil {
+	latest := filter == "latest"
+	orderBy := "a.published_at DESC, a.id DESC"
+	if latest {
+		orderBy = "a.rank_key DESC, a.id DESC"
+		if rankBefore != nil {
+			q.conditions = append(q.conditions, "(a.rank_key, a.id) < ("+q.add(rankBefore.Key)+"::float8, "+q.add(rankBefore.ID)+"::bigint)")
+			offset = 0
+		}
+	} else if before != nil {
 		q.conditions = append(q.conditions, "(a.published_at, a.id) < ("+q.add(before.PublishedAt)+"::timestamptz, "+q.add(before.ID)+"::bigint)")
 		offset = 0
 	}
@@ -346,7 +356,7 @@ func (s *Store) ListArticlesForUser(ctx context.Context, userID int64, filter st
 		JOIN feed_sources fs ON fs.id = a.feed_source_id
 		LEFT JOIN user_article_states state ON state.user_id = uf.user_id AND state.article_id = a.id
 		WHERE `+strings.Join(q.conditions, " AND ")+`
-		ORDER BY a.published_at DESC, a.id DESC LIMIT `+limitArg+` OFFSET `+offsetArg, args...)
+		ORDER BY `+orderBy+` LIMIT `+limitArg+` OFFSET `+offsetArg, args...)
 	if err != nil {
 		return nil, err
 	}

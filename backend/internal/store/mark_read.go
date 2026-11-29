@@ -11,7 +11,7 @@ import (
 
 // ArticleFilter selects a user's articles the way GET /api/articles does.
 type ArticleFilter struct {
-	// Filter is "all", "unread", "today" or "saved"; other values act as "all".
+	// Filter is "all", "unread", "today", "saved" or "latest"; other values act as "all".
 	Filter   string
 	FeedID   *int64
 	FolderID *int64
@@ -38,11 +38,20 @@ func (q *articleQuery) add(value any) string {
 }
 
 // newArticleQuery returns the conditions for filter. The user ID is always $1.
+const unreadCondition = "COALESCE(state.is_read, FALSE) = FALSE"
+
+// latestWindow is how far back the Latest view looks, by both publication and
+// ingestion time.
+const latestWindow = "NOW() - INTERVAL '7 days'"
+
 func newArticleQuery(userID int64, filter ArticleFilter) *articleQuery {
 	q := &articleQuery{conditions: []string{"uf.user_id = $1"}, args: []any{userID}}
 	switch filter.Filter {
 	case "unread":
-		q.conditions = append(q.conditions, "COALESCE(state.is_read, FALSE) = FALSE")
+		q.conditions = append(q.conditions, unreadCondition)
+	case "latest":
+		q.conditions = append(q.conditions, unreadCondition,
+			"a.published_at >= "+latestWindow, "a.created_at >= "+latestWindow, "a.rank_key IS NOT NULL")
 	case "saved":
 		q.conditions = append(q.conditions, "COALESCE(state.is_saved, FALSE) = TRUE")
 	case "today":
@@ -101,7 +110,7 @@ func (s *Store) MarkArticlesReadForUser(ctx context.Context, userID int64, filte
 	if bound.ArticleID != nil {
 		q.conditions = append(q.conditions, "a.id <= "+q.add(*bound.ArticleID))
 	}
-	q.conditions = append(q.conditions, "COALESCE(state.is_read, FALSE) = FALSE")
+	q.conditions = append(q.conditions, unreadCondition)
 	args := q.args
 	if q.searching {
 		args = append([]any{pgx.QueryExecModeCacheDescribe}, args...)
