@@ -1428,7 +1428,7 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Opaque cursor from `nextCursor` of the previous page. Cannot be combined with `offset`.",
+            "description": "Opaque cursor from `nextCursor` of the previous page. Cannot be combined with `offset`. A cursor is tied to the kind of list it came from: `filter=latest` pages by rank and returns rank cursors, every other filter pages by publication time; a cursor of the other kind is rejected with `400 article.cursor_invalid`.",
             "schema": {
               "type": "string"
             }
