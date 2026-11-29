@@ -73,7 +73,7 @@ func (f dedupFixture) articleIDs(t *testing.T) []int64 {
 func (f dedupFixture) markReadAndSaved(t *testing.T, articleID int64) {
 	t.Helper()
 	read, saved := true, true
-	if _, err := f.store.UpdateArticleForUser(context.Background(), f.userID, articleID, &read, &saved); err != nil {
+	if _, err := f.store.UpdateArticleForUser(context.Background(), f.userID, articleID, &read, &saved, nil); err != nil {
 		t.Fatal(err)
 	}
 }
