@@ -17,7 +17,7 @@ func (h *Handler) listArticles(w http.ResponseWriter, r *http.Request) {
 	if filter == "" {
 		filter = "all"
 	}
-	if filter != "all" && filter != "unread" && filter != "today" && filter != "saved" {
+	if filter != "all" && filter != "unread" && filter != "today" && filter != "saved" && filter != "latest" {
 		writeError(w, http.StatusBadRequest, "article.filter_invalid", "The article filter is not recognized.")
 		return
 	}
@@ -60,14 +60,25 @@ func (h *Handler) listArticles(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "article.pagination_conflict", "Use either a page cursor or an offset, not both.")
 		return
 	}
+	// The Latest list is ordered by rank, so it pages with a rank cursor; every
+	// other filter is ordered by date and pages with a date cursor.
 	var before *store.ArticleCursor
+	var rankBefore *store.RankCursor
 	if hasBefore {
-		cursor, err := store.DecodeArticleCursor(query.Get("before"))
+		var err error
+		if filter == "latest" {
+			var cursor store.RankCursor
+			cursor, err = store.DecodeRankCursor(query.Get("before"))
+			rankBefore = &cursor
+		} else {
+			var cursor store.ArticleCursor
+			cursor, err = store.DecodeArticleCursor(query.Get("before"))
+			before = &cursor
+		}
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "article.cursor_invalid", "The page cursor is invalid.")
 			return
 		}
-		before = &cursor
 	}
 	offset := 0
 	if rawOffset := query.Get("offset"); rawOffset != "" {
@@ -86,7 +97,7 @@ func (h *Handler) listArticles(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "article.load_failed", "Articles could not be loaded.")
 		return
 	}
-	articles, err := h.store.ListArticlesForUser(r.Context(), user.ID, filter, feedID, folderID, search, since, limit, offset, before, nil)
+	articles, err := h.store.ListArticlesForUser(r.Context(), user.ID, filter, feedID, folderID, search, since, limit, offset, before, rankBefore)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "article.load_failed", "Articles could not be loaded.")
 		return
@@ -96,7 +107,12 @@ func (h *Handler) listArticles(w http.ResponseWriter, r *http.Request) {
 	if hasMore {
 		articles = articles[:limit]
 		last := articles[len(articles)-1]
-		encoded := store.EncodeArticleCursor(store.ArticleCursor{PublishedAt: last.PublishedAt, ID: last.ID})
+		var encoded string
+		if filter == "latest" {
+			encoded = store.EncodeRankCursor(store.RankCursor{Key: last.RankKey, ID: last.ID})
+		} else {
+			encoded = store.EncodeArticleCursor(store.ArticleCursor{PublishedAt: last.PublishedAt, ID: last.ID})
+		}
 		nextCursor = &encoded
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": articles, "hasMore": hasMore, "nextCursor": nextCursor, "latestArticleId": latestID})
@@ -111,16 +127,17 @@ func (h *Handler) updateArticle(w http.ResponseWriter, r *http.Request) {
 	var update struct {
 		IsRead  *bool `json:"isRead"`
 		IsSaved *bool `json:"isSaved"`
+		IsLiked *bool `json:"isLiked"`
 	}
 	if !decodeJSON(w, r, &update) {
 		return
 	}
-	if update.IsRead == nil && update.IsSaved == nil {
+	if update.IsRead == nil && update.IsSaved == nil && update.IsLiked == nil {
 		writeError(w, http.StatusBadRequest, "article.update_missing", "Specify an article status to update.")
 		return
 	}
 	user, _ := currentUser(r)
-	article, err := h.store.UpdateArticleForUser(r.Context(), user.ID, id, update.IsRead, update.IsSaved, nil)
+	article, err := h.store.UpdateArticleForUser(r.Context(), user.ID, id, update.IsRead, update.IsSaved, update.IsLiked)
 	if err != nil {
 		writeStoreError(w, err, []storeError{{store.ErrNotFound, apiError{http.StatusNotFound, "article.not_found", "The article was not found."}}},
 			apiError{http.StatusInternalServerError, "article.update_failed", "The article could not be updated."})
