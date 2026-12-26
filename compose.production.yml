@@ -1,9 +1,19 @@
 name: pulse-production
 
+# Bounded container logs; Docker keeps them forever by default.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
 services:
   db:
     image: postgres:18.6-alpine3.24
     restart: unless-stopped
+    logging: *logging
+    security_opt:
+      - no-new-privileges:true
     # Slow-query visibility: pg_stat_statements aggregates statement statistics,
     # log_min_duration_statement logs statements slower than DB_LOG_MIN_DURATION_MS
     # (-1 disables, 0 logs every statement) without their parameter values, and
@@ -39,6 +49,15 @@ services:
       context: ./backend
       dockerfile: Dockerfile.production
     restart: unless-stopped
+    logging: *logging
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    # Each password check needs 64 MiB, at most one per CPU at a time.
+    mem_limit: ${API_MEM_LIMIT:-2g}
     environment:
       DB_HOST: db
       DB_PORT: "5432"
@@ -76,6 +95,20 @@ services:
       context: ./frontend
       dockerfile: Dockerfile.production
     restart: unless-stopped
+    logging: *logging
+    cap_drop:
+      - ALL
+    cap_add:  # nginx binds port 80 as root, then its workers switch to the nginx user
+      - CHOWN
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 256m
+    environment:
+      REAL_IP_FROM: ${REAL_IP_FROM:-}
     ports:
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8090}:80"
     depends_on:
