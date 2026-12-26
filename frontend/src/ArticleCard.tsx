@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { stripMarkup, type Article } from './api';
 import { ArticleTitle } from './ArticleTitle';
@@ -17,7 +18,8 @@ type Props = {
 
 export function ArticleCard({ article, selected, locale, folderName, onChoose, onToggleRead, onToggleSaved, onToggleLiked }: Props) {
   const { t } = useTranslation();
-  const summary = stripMarkup(article.summary);
+  // Parsing HTML is the costly part of a card; the list renders again on every selection.
+  const summary = useMemo(() => stripMarkup(article.summary), [article.summary]);
 
   return (
     <article className={`article-card ${selected ? 'selected' : ''} ${article.isRead ? 'read' : 'unread'}`}>
