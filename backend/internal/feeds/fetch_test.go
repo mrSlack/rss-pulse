@@ -14,6 +14,8 @@ func TestRedirectsStayWithinApprovedFeedHostAndCannotDowngradeHTTPS(t *testing.T
 		want bool
 	}{
 		{name: "same host path", to: "https://feeds.example.com/current.xml", want: true},
+		{name: "www variant", to: "https://www.feeds.example.com/rss", want: true},
+		{name: "www-like other host", to: "https://www.example.com/rss", want: false},
 		{name: "other host", to: "https://content.example.com/rss", want: false},
 		{name: "different port", to: "https://feeds.example.com:8443/rss", want: false},
 		{name: "HTTPS downgrade", to: "http://feeds.example.com/rss", want: false},

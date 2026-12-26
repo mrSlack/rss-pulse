@@ -125,6 +125,23 @@ export type BlockedFeedArticle = {
 };
 
 
+export type BlockedFeedArticlePage = {
+  articles: BlockedFeedArticle[];
+  /** Cursor for the next page (pass as `after`); null on the last page. */
+  nextCursor: string | null;
+};
+
+/** What a requested address serves: a feed, a page announcing feeds, or a problem. */
+export type FeedPreview = {
+  /** Address after redirects. */
+  url: string;
+  isFeed: boolean;
+  title: string;
+  articles: string[];
+  candidates: Array<{ url: string; title: string }>;
+  problem: string;
+};
+
 /** An API request that failed with an HTTP error status or a network error (status 0). */
 export class ApiError extends Error {
   readonly status: number;
@@ -366,12 +383,15 @@ export const api = {
   /** One page of pending requests, oldest first, after the `after` cursor, with the total pending count. */
   getFeedRequests: (signal?: AbortSignal, after?: string) =>
     request<FeedRequestPage>(after ? `/admin/feed-requests?after=${encodeURIComponent(after)}` : '/admin/feed-requests', { signal }),
-  approveFeedRequest: (id: number) => request<void>(`/admin/feed-requests/${id}/approve`, { method: 'POST', body: JSON.stringify({}) }),
+  /** Approves a request, optionally with another feed address than the requested one. */
+  approveFeedRequest: (id: number, url?: string) => request<void>(`/admin/feed-requests/${id}/approve`, { method: 'POST', body: JSON.stringify(url ? { url } : {}) }),
+  previewFeedRequest: (id: number) => request<FeedPreview>(`/admin/feed-requests/${id}/preview`, { method: 'POST' }),
   rejectFeedRequest: (id: number) => request<void>(`/admin/feed-requests/${id}`, { method: 'DELETE' }),
   getStopWords: (signal?: AbortSignal) => request<StopWord[]>('/admin/stop-words', { signal }),
   addStopWord: (term: string) => request<StopWord>('/admin/stop-words', { method: 'POST', body: JSON.stringify({ term }) }),
   deleteStopWord: (id: number) => request<void>(`/admin/stop-words/${id}`, { method: 'DELETE' }),
-  getBlockedFeedArticles: (signal?: AbortSignal) => request<BlockedFeedArticle[]>('/admin/blocked-articles?limit=100', { signal }),
+  getBlockedFeedArticles: (signal?: AbortSignal, after?: string) =>
+    request<BlockedFeedArticlePage>(`/admin/blocked-articles?limit=100${after ? `&after=${encodeURIComponent(after)}` : ''}`, { signal }),
   allowBlockedFeedArticle: (id: number) => request<void>(`/admin/blocked-articles/${id}/allow`, { method: 'POST' }),
   rejectBlockedFeedArticle: (id: number) => request<void>(`/admin/blocked-articles/${id}/reject`, { method: 'POST' }),
 };

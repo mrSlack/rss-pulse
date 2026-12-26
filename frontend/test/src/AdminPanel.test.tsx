@@ -3,6 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminPanel } from '../../src/AdminPanel';
 
+/** One page of the blocked-article log. */
+function logPage(articles: unknown[], nextCursor: string | null = null) {
+  return { articles, nextCursor };
+}
+
 const apiMock = vi.hoisted(() => ({
   getAdminSettings: vi.fn(),
   getFeedRequests: vi.fn(),
@@ -18,6 +23,7 @@ const apiMock = vi.hoisted(() => ({
   createUser: vi.fn(),
   updateUser: vi.fn(),
   signOutUser: vi.fn(),
+  previewFeedRequest: vi.fn(),
   resetUserPassword: vi.fn(),
 }));
 
@@ -42,7 +48,7 @@ beforeEach(() => {
   apiMock.getStopWords.mockResolvedValue([]);
   apiMock.addStopWord.mockImplementation(async (term: string) => ({ id: 99, term: term.toLowerCase().trim(), createdAt: '2026-10-26T09:00:00Z' }));
   apiMock.deleteStopWord.mockResolvedValue(undefined);
-  apiMock.getBlockedFeedArticles.mockResolvedValue([]);
+  apiMock.getBlockedFeedArticles.mockResolvedValue(logPage([]));
   apiMock.updateAdminSettings.mockResolvedValue({ refreshIntervalMinutes: 30, sharedFeedTTLMinutes: 45 });
   apiMock.createUser.mockResolvedValue({ id: 3, email: 'new@example.com', role: 'Reader', refreshIntervalMinutes: null });
   apiMock.updateUser.mockResolvedValue({ id: 2, email: 'reader@example.com', role: 'Reader', refreshIntervalMinutes: 60 });
@@ -60,6 +66,31 @@ describe('AdminPanel', () => {
     expect(screen.getByLabelText('Scheduler interval, minutes')).toBeTruthy();
     expect(screen.getByLabelText('Shared source TTL, minutes')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Users' })).toBeNull();
+  });
+
+  it('checks a requested page and approves the feed found on it', async () => {
+    const user = userEvent.setup();
+    const request = { id: 12, url: 'https://blog.example/', requestedBy: 'reader@example.com', requesters: ['reader@example.com'], folderId: null, folderName: null, title: '', createdAt: '2026-10-26T09:00:00Z' };
+    apiMock.getFeedRequests.mockResolvedValue({ requests: [request], total: 1, nextCursor: null });
+    apiMock.previewFeedRequest.mockResolvedValue({ url: request.url, isFeed: false, title: 'Blog', articles: [], candidates: [{ url: 'https://blog.example/feed.xml', title: 'Posts' }], problem: '' });
+    render(<AdminPanel />);
+    await user.click(await screen.findByRole('button', { name: 'Feed requests' }));
+    await user.click(screen.getByRole('button', { name: 'Check https://blog.example/' }));
+    await user.click(await screen.findByRole('button', { name: 'Approve https://blog.example/feed.xml' }));
+    expect(apiMock.approveFeedRequest).toHaveBeenCalledWith(12, 'https://blog.example/feed.xml');
+  });
+
+  it('loads further pages of the blocked log', async () => {
+    const user = userEvent.setup();
+    const row = { id: 7, articleTitle: 'First story', articleUrl: '', feedTitle: 'News', feedUrl: 'https://news.example/rss', matchedTerm: 'phrase', status: 'pending', canModerate: true, summary: '', publishedAt: null, lastBlockedAt: '2026-10-26T09:00:00Z' };
+    apiMock.getBlockedFeedArticles.mockResolvedValueOnce(logPage([row], 'next')).mockResolvedValueOnce(logPage([row, { ...row, id: 8, articleTitle: 'Second story' }]));
+    render(<AdminPanel />);
+    await user.click(await screen.findByRole('button', { name: 'Blocked log' }));
+    await user.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('Second story')).toBeTruthy();
+    expect(screen.getAllByText('First story')).toHaveLength(1);
+    expect(apiMock.getBlockedFeedArticles).toHaveBeenLastCalledWith(undefined, 'next');
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
   });
 
   it('resets the password of another user only', async () => {
@@ -124,9 +155,9 @@ describe('AdminPanel', () => {
       { ...base, id: 3, articleTitle: 'Allowed story', status: 'allowed', canModerate: false },
       { ...base, id: 4, articleTitle: 'Legacy story', status: 'pending', canModerate: false, publishedAt: null, summary: '' },
     ];
-    apiMock.getBlockedFeedArticles.mockResolvedValueOnce(initialRows)
-      .mockResolvedValueOnce(initialRows.map((row) => row.id === 1 ? { ...row, status: 'rejected' } : row))
-      .mockResolvedValueOnce(initialRows.map((row) => row.id === 1 ? { ...row, status: 'rejected' } : row.id === 2 ? { ...row, status: 'allowed', canModerate: false } : row));
+    apiMock.getBlockedFeedArticles.mockResolvedValueOnce(logPage(initialRows))
+      .mockResolvedValueOnce(logPage(initialRows.map((row) => row.id === 1 ? { ...row, status: 'rejected' } : row)))
+      .mockResolvedValueOnce(logPage(initialRows.map((row) => row.id === 1 ? { ...row, status: 'rejected' } : row.id === 2 ? { ...row, status: 'allowed', canModerate: false } : row)));
     apiMock.allowBlockedFeedArticle.mockResolvedValue(undefined);
     apiMock.rejectBlockedFeedArticle.mockResolvedValue(undefined);
     render(<AdminPanel />);
@@ -158,7 +189,7 @@ describe('AdminPanel', () => {
 
   it('preserves the quarantine row and shows an API error when a decision fails', async () => {
     const user = userEvent.setup();
-    apiMock.getBlockedFeedArticles.mockResolvedValueOnce([{ id: 7, articleTitle: 'Retry story', articleUrl: '', feedTitle: 'News', feedUrl: 'https://news.example/rss', matchedTerm: 'phrase', status: 'pending', canModerate: true, summary: '', publishedAt: null, lastBlockedAt: '2026-10-26T09:00:00Z' }]);
+    apiMock.getBlockedFeedArticles.mockResolvedValueOnce(logPage([{ id: 7, articleTitle: 'Retry story', articleUrl: '', feedTitle: 'News', feedUrl: 'https://news.example/rss', matchedTerm: 'phrase', status: 'pending', canModerate: true, summary: '', publishedAt: null, lastBlockedAt: '2026-10-26T09:00:00Z' }]));
     apiMock.allowBlockedFeedArticle.mockRejectedValueOnce(new Error('Decision failed. Try again.'));
     render(<AdminPanel />);
     await user.click(await screen.findByRole('button', { name: 'Blocked log' }));
@@ -172,7 +203,7 @@ describe('AdminPanel', () => {
   it('refetches the bounded queue after allowing an article to show the next pending item', async () => {
     const user = userEvent.setup();
     const row = { id: 7, articleTitle: 'Current story', articleUrl: '', feedTitle: 'News', feedUrl: 'https://news.example/rss', matchedTerm: 'phrase', status: 'pending', canModerate: true, summary: '', publishedAt: null, lastBlockedAt: '2026-10-26T09:00:00Z' };
-    apiMock.getBlockedFeedArticles.mockResolvedValueOnce([row]).mockResolvedValueOnce([{ ...row, id: 8, articleTitle: 'Next pending story' }]);
+    apiMock.getBlockedFeedArticles.mockResolvedValueOnce(logPage([row])).mockResolvedValueOnce(logPage([{ ...row, id: 8, articleTitle: 'Next pending story' }]));
     apiMock.allowBlockedFeedArticle.mockResolvedValueOnce(undefined);
     render(<AdminPanel />);
     await user.click(await screen.findByRole('button', { name: 'Blocked log' }));
@@ -184,7 +215,7 @@ describe('AdminPanel', () => {
 
   it('keeps a successful decision when refreshing the queue fails', async () => {
     const user = userEvent.setup();
-    apiMock.getBlockedFeedArticles.mockResolvedValueOnce([{ id: 7, articleTitle: 'Allowed story', articleUrl: '', feedTitle: 'News', feedUrl: 'https://news.example/rss', matchedTerm: 'phrase', status: 'pending', canModerate: true, summary: '', publishedAt: null, lastBlockedAt: '2026-10-26T09:00:00Z' }]).mockRejectedValueOnce(new Error('Network unavailable'));
+    apiMock.getBlockedFeedArticles.mockResolvedValueOnce(logPage([{ id: 7, articleTitle: 'Allowed story', articleUrl: '', feedTitle: 'News', feedUrl: 'https://news.example/rss', matchedTerm: 'phrase', status: 'pending', canModerate: true, summary: '', publishedAt: null, lastBlockedAt: '2026-10-26T09:00:00Z' }])).mockRejectedValueOnce(new Error('Network unavailable'));
     apiMock.allowBlockedFeedArticle.mockResolvedValueOnce(undefined);
     render(<AdminPanel />);
     await user.click(await screen.findByRole('button', { name: 'Blocked log' }));
@@ -199,7 +230,7 @@ describe('AdminPanel', () => {
   it('manages blocked words and displays the blocked article audit log', async () => {
     const user = userEvent.setup();
     apiMock.getStopWords.mockResolvedValueOnce([{ id: 4, term: 'порно', createdAt: '2026-10-26T09:00:00Z' }]);
-    apiMock.getBlockedFeedArticles.mockResolvedValueOnce([{
+    apiMock.getBlockedFeedArticles.mockResolvedValueOnce(logPage([{
       id: 7,
       articleTitle: 'Blocked story',
       articleUrl: 'https://news.example/story',
@@ -209,7 +240,7 @@ describe('AdminPanel', () => {
       matchedTerm: 'порно',
       firstBlockedAt: '2026-10-26T09:00:00Z',
       lastBlockedAt: '2026-10-26T09:00:00Z',
-    }]);
+    }]));
     render(<AdminPanel />);
 
     await user.click(await screen.findByRole('button', { name: 'Blocked log' }));

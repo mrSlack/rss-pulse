@@ -80,30 +80,83 @@ func (s *Store) DeleteStopWord(ctx context.Context, id int64) error {
 	return nil
 }
 
+// BlockedArticleCursor is a position in the log order: pending records first, then by
+// last_blocked_at and id, newest first.
+type BlockedArticleCursor struct {
+	Pending     bool
+	LastBlocked time.Time
+	ID          int64
+}
+
+// EncodeBlockedArticleCursor returns an opaque, URL-safe cursor.
+func EncodeBlockedArticleCursor(cursor BlockedArticleCursor) string {
+	group := "d"
+	if cursor.Pending {
+		group = "p"
+	}
+	return group + EncodeArticleCursor(ArticleCursor{PublishedAt: cursor.LastBlocked, ID: cursor.ID})
+}
+
+// DecodeBlockedArticleCursor parses a cursor produced by EncodeBlockedArticleCursor and
+// returns ErrInvalidCursor for anything else.
+func DecodeBlockedArticleCursor(encoded string) (BlockedArticleCursor, error) {
+	if encoded == "" || (encoded[0] != 'p' && encoded[0] != 'd') {
+		return BlockedArticleCursor{}, ErrInvalidCursor
+	}
+	position, err := DecodeArticleCursor(encoded[1:])
+	if err != nil {
+		return BlockedArticleCursor{}, err
+	}
+	return BlockedArticleCursor{Pending: encoded[0] == 'p', LastBlocked: position.PublishedAt, ID: position.ID}, nil
+}
+
+// ListBlockedFeedArticles returns the first records of the log.
 func (s *Store) ListBlockedFeedArticles(ctx context.Context, limit int) ([]BlockedFeedArticle, error) {
+	items, _, err := s.ListBlockedFeedArticlesPage(ctx, limit, nil)
+	return items, err
+}
+
+// ListBlockedFeedArticlesPage returns up to limit records after the cursor (from the
+// start when after is nil) and the cursor of the next page, or nil on the last one.
+func (s *Store) ListBlockedFeedArticlesPage(ctx context.Context, limit int, after *BlockedArticleCursor) ([]BlockedFeedArticle, *BlockedArticleCursor, error) {
 	if limit < 1 || limit > 200 {
 		limit = 100
 	}
+	var afterPending *bool
+	var afterTime *time.Time
+	var afterID *int64
+	if after != nil {
+		afterPending, afterTime, afterID = &after.Pending, &after.LastBlocked, &after.ID
+	}
 	rows, err := s.pool.Query(ctx, `SELECT ba.id,ba.article_title,ba.article_url,ba.feed_title,ba.feed_url,
-		COALESCE(u.email,''),ba.matched_term,ba.first_blocked_at::text,ba.last_blocked_at::text,ba.article_guid,COALESCE(ba.summary,''),ba.published_at,ba.status,ba.decided_at,
- (ba.moderation_eligible AND ba.status IN ('pending','rejected') AND ba.summary IS NOT NULL AND ba.published_at IS NOT NULL AND ba.article_guid<>'')
+		COALESCE(u.email,''),ba.matched_term,ba.first_blocked_at::text,ba.last_blocked_at::text,ba.last_blocked_at,ba.article_guid,COALESCE(ba.summary,''),ba.published_at,ba.status,ba.decided_at,
+		(ba.moderation_eligible AND ba.status IN ('pending','rejected') AND ba.summary IS NOT NULL AND ba.published_at IS NOT NULL AND ba.article_guid<>'')
 		FROM blocked_feed_articles ba LEFT JOIN users u ON u.id=ba.added_by_user_id
-		ORDER BY (ba.status='pending') DESC,ba.last_blocked_at DESC,ba.id DESC LIMIT $1`, limit)
+		WHERE $2::boolean IS NULL OR (ba.status='pending',ba.last_blocked_at,ba.id) < ($2::boolean,$3::timestamptz,$4::bigint)
+		ORDER BY (ba.status='pending') DESC,ba.last_blocked_at DESC,ba.id DESC LIMIT $1`, limit+1, afterPending, afterTime, afterID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	result := make([]BlockedFeedArticle, 0)
+	var next *BlockedArticleCursor
+	var last BlockedArticleCursor
 	for rows.Next() {
 		var item BlockedFeedArticle
+		var lastBlocked time.Time
 		if err := rows.Scan(&item.ID, &item.ArticleTitle, &item.ArticleURL, &item.FeedTitle, &item.FeedURL,
-			&item.AddedBy, &item.MatchedTerm, &item.FirstBlocked, &item.LastBlocked,
+			&item.AddedBy, &item.MatchedTerm, &item.FirstBlocked, &item.LastBlocked, &lastBlocked,
 			&item.ArticleGUID, &item.Summary, &item.PublishedAt, &item.Status, &item.DecidedAt, &item.CanModerate); err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		if len(result) == limit {
+			next = &last
+			continue
 		}
 		result = append(result, item)
+		last = BlockedArticleCursor{Pending: item.Status == "pending", LastBlocked: lastBlocked, ID: item.ID}
 	}
-	return result, rows.Err()
+	return result, next, rows.Err()
 }
 
 func filterAndLogBlockedItems(ctx context.Context, tx pgx.Tx, sourceID int64, currentTitle string, items []feeds.Item) ([]feeds.Item, int, error) {

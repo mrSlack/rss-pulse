@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/pulse-reader/app/internal/feeds"
 	"github.com/pulse-reader/app/internal/metrics"
 	"github.com/pulse-reader/app/internal/store"
 	"github.com/pulse-reader/app/internal/syncer"
@@ -29,6 +31,15 @@ type Handler struct {
 	loginLimiter   *loginLimiter
 	logger         *slog.Logger
 	metrics        *metrics.Metrics
+	previewFeed    FeedPreviewer
+}
+
+// FeedPreviewer loads an address for an administrator; see feeds.LoadPreview.
+type FeedPreviewer func(ctx context.Context, rawURL string) (feeds.Preview, error)
+
+// WithFeedPreviewer replaces the loader of feed request previews (for tests).
+func WithFeedPreviewer(previewer FeedPreviewer) Option {
+	return func(h *Handler) { h.previewFeed = previewer }
 }
 
 // Option customizes a Handler created by New.
@@ -59,7 +70,7 @@ func WithMetrics(m *metrics.Metrics) Option {
 }
 
 func New(repository *store.Store, control *syncer.Control, secureCookie bool, options ...Option) http.Handler {
-	handler := &Handler{store: repository, control: control, secureCookie: secureCookie, now: time.Now, logger: slog.Default()}
+	handler := &Handler{store: repository, control: control, secureCookie: secureCookie, now: time.Now, logger: slog.Default(), previewFeed: feeds.LoadPreview}
 	handler.trustedProxies, _ = ParseTrustedProxyCIDRs(DefaultTrustedProxyCIDRs)
 	for _, option := range options {
 		option(handler)
@@ -102,6 +113,7 @@ func New(repository *store.Store, control *syncer.Control, secureCookie bool, op
 	router.With(handler.authenticate, handler.requireAdministrator).Put("/api/admin/settings", handler.updateAdminSettings)
 	router.With(handler.authenticate, handler.requireAdministrator).Get("/api/admin/feed-requests", handler.listFeedRequests)
 	router.With(handler.authenticate, handler.requireAdministrator).Post("/api/admin/feed-requests/{id}/approve", handler.approveFeedRequest)
+	router.With(handler.authenticate, handler.requireAdministrator).Post("/api/admin/feed-requests/{id}/preview", handler.previewFeedRequest)
 	router.With(handler.authenticate, handler.requireAdministrator).Delete("/api/admin/feed-requests/{id}", handler.rejectFeedRequest)
 	router.With(handler.authenticate, handler.requireAdministrator).Get("/api/admin/stop-words", handler.listFeedStopWords)
 	router.With(handler.authenticate, handler.requireAdministrator).Post("/api/admin/stop-words", handler.addFeedStopWord)

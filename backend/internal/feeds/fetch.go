@@ -51,15 +51,25 @@ func Fetch(ctx context.Context, rawURL string, validators Validators) (Result, e
 	return defaultFetcher.fetch(ctx, rawURL, validators)
 }
 
-func (f fetcher) fetch(ctx context.Context, rawURL string, validators Validators) (Result, error) {
+// download is a successful response. notModified is set (without a body) when the
+// source answered a conditional request with 304.
+type download struct {
+	url         *url.URL
+	body        []byte
+	contentType string
+	notModified bool
+	validators  Validators
+}
+
+func (f fetcher) download(ctx context.Context, rawURL string, validators Validators) (download, error) {
 	feedURL, err := f.validate(ctx, strings.TrimSpace(rawURL))
 	if err != nil {
-		return Result{}, err
+		return download{}, err
 	}
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, feedURL.String(), nil)
 	if err != nil {
-		return Result{}, errors.New("could not prepare the RSS feed request")
+		return download{}, errors.New("could not prepare the RSS feed request")
 	}
 	request.Header.Set("Accept", "application/atom+xml, application/rss+xml, application/xml, text/xml, */*;q=0.8")
 	request.Header.Set("User-Agent", "PulseReader/0.1 (+self-hosted RSS reader)")
@@ -73,39 +83,49 @@ func (f fetcher) fetch(ctx context.Context, rawURL string, validators Validators
 
 	response, err := f.client.Do(request)
 	if err != nil {
-		return Result{}, fmt.Errorf("could not fetch the RSS feed: %w", err)
+		return download{}, fmt.Errorf("could not fetch the RSS feed: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusNotModified && conditional {
-		return Result{NotModified: true, Validators: responseValidators(response, validators)}, nil
+		return download{url: feedURL, notModified: true, validators: responseValidators(response, validators)}, nil
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return Result{}, fmt.Errorf("the source returned HTTP %d", response.StatusCode)
+		return download{}, fmt.Errorf("the source returned HTTP %d", response.StatusCode)
 	}
 
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxFeedBytes+1))
 	if err != nil {
-		return Result{}, errors.New("could not read the RSS source response")
+		return download{}, errors.New("could not read the RSS source response")
 	}
 	if len(body) > maxFeedBytes {
-		return Result{}, errors.New("the RSS feed exceeds the 5 MB size limit")
+		return download{}, errors.New("the RSS feed exceeds the 5 MB size limit")
 	}
-
-	baseURL := feedURL
+	finalURL := feedURL
 	if response.Request != nil && response.Request.URL != nil {
-		baseURL = response.Request.URL
+		finalURL = response.Request.URL
 	}
-	document, err := Parse(body, baseURL)
+	return download{url: finalURL, body: body, contentType: response.Header.Get("Content-Type"), validators: responseValidators(response, Validators{})}, nil
+}
+
+func (f fetcher) fetch(ctx context.Context, rawURL string, validators Validators) (Result, error) {
+	response, err := f.download(ctx, rawURL, validators)
+	if err != nil {
+		return Result{}, err
+	}
+	if response.notModified {
+		return Result{NotModified: true, Validators: response.validators}, nil
+	}
+	document, err := Parse(response.body, response.url)
 	if err != nil {
 		return Result{}, err
 	}
 	if document.Title == "" {
-		document.Title = feedURL.Hostname()
+		document.Title = response.url.Hostname()
 	}
 	if document.SiteURL == "" {
-		document.SiteURL = feedURL.Scheme + "://" + feedURL.Host
+		document.SiteURL = response.url.Scheme + "://" + response.url.Host
 	}
-	return Result{Document: document, Validators: responseValidators(response, Validators{})}, nil
+	return Result{Document: document, Validators: response.validators}, nil
 }
 
 // responseValidators reads ETag and Last-Modified from a response, keeping a
@@ -146,8 +166,13 @@ func newSafeHTTPClient() *http.Client {
 	}
 }
 
+// siteHost is the host without a leading "www.", which names the same site.
+func siteHost(parsed *url.URL) string {
+	return strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "www.")
+}
+
 func validateRedirectOrigin(from, to *url.URL) error {
-	if from == nil || to == nil || !strings.EqualFold(from.Hostname(), to.Hostname()) {
+	if from == nil || to == nil || siteHost(from) != siteHost(to) {
 		return errors.New("redirect target is outside the approved feed host")
 	}
 	if from.Scheme == "https" && to.Scheme != "https" {

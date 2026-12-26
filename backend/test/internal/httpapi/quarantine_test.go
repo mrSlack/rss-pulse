@@ -36,11 +36,13 @@ func TestQuarantineAdministratorModeration(t *testing.T) {
 	list := func(limit string) []store.BlockedFeedArticle {
 		t.Helper()
 		response := authenticatedRequest(t, handler, http.MethodGet, "/api/admin/blocked-articles?limit="+limit, "", admin)
-		var rows []store.BlockedFeedArticle
-		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &rows) != nil {
+		var page struct {
+			Articles []store.BlockedFeedArticle `json:"articles"`
+		}
+		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &page) != nil {
 			t.Fatalf("list = %d %s", response.Code, response.Body.String())
 		}
-		return rows
+		return page.Articles
 	}
 	rows := list("100")
 	if len(rows) != 2 || rows[1].ID != legacyID || rows[1].CanModerate || rows[1].PublishedAt != nil {

@@ -211,7 +211,7 @@ func TestAdministratorManagesFeedStopWordsAndBlockedArticleLog(t *testing.T) {
 		t.Fatalf("list seeded stop words = %d %s", listed.Code, listed.Body.String())
 	}
 	blocked := authenticatedRequest(t, handler, http.MethodGet, "/api/admin/blocked-articles", "", adminCookie)
-	if blocked.Code != http.StatusOK || strings.TrimSpace(blocked.Body.String()) != "[]" {
+	if blocked.Code != http.StatusOK || strings.TrimSpace(blocked.Body.String()) != `{"articles":[],"nextCursor":null}` {
 		t.Fatalf("list empty blocked article log = %d %s", blocked.Code, blocked.Body.String())
 	}
 	for _, path := range []string{"/api/admin/stop-words", "/api/admin/blocked-articles"} {

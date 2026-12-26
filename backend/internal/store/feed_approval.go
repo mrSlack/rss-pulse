@@ -264,6 +264,30 @@ type feedRequester struct {
 // replace has vanished, or whose URL change would duplicate an existing subscription
 // is skipped and reported instead of failing the whole approval.
 func (s *Store) ApproveFeedRequest(ctx context.Context, requestID int64) (FeedApprovalResult, error) {
+	return s.ApproveFeedRequestAs(ctx, requestID, "")
+}
+
+// FeedRequestURL returns the address of a pending request.
+func (s *Store) FeedRequestURL(ctx context.Context, requestID int64) (string, error) {
+	var address string
+	err := s.pool.QueryRow(ctx, `SELECT url FROM feed_requests WHERE id=$1`, requestID).Scan(&address)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return address, err
+}
+
+// ApproveFeedRequestAs approves a request with another address, such as the feed of the
+// requested web page. An empty feedURL approves the requested address itself.
+func (s *Store) ApproveFeedRequestAs(ctx context.Context, requestID int64, feedURL string) (FeedApprovalResult, error) {
+	replacementURL := ""
+	if feedURL != "" {
+		normalized, err := NormalizeFeedURL(feedURL)
+		if err != nil {
+			return FeedApprovalResult{}, err
+		}
+		replacementURL = normalized
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return FeedApprovalResult{}, err
@@ -276,6 +300,9 @@ func (s *Store) ApproveFeedRequest(ctx context.Context, requestID int64) (FeedAp
 	}
 	if err != nil {
 		return FeedApprovalResult{}, err
+	}
+	if replacementURL != "" {
+		normalizedURL = replacementURL
 	}
 	rows, err := tx.Query(ctx, `SELECT user_id,folder_id,title,replace_feed_id FROM feed_request_requesters
 		WHERE request_id=$1 ORDER BY created_at,user_id`, requestID)

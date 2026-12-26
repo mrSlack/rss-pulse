@@ -140,7 +140,7 @@ test('admin workspace visits every section without API, script, or layout errors
       stopWords = stopWords.filter((word) => word.id !== Number(removeWord[1]));
       return route.fulfill({ status: 204 });
     }
-    if (path === '/api/admin/blocked-articles' && method === 'GET') return json(blockedArticles);
+    if (path === '/api/admin/blocked-articles' && method === 'GET') return json({ articles: blockedArticles, nextCursor: null });
     if (path === '/api/admin/blocked-articles/31/allow' && method === 'POST') {
       blockedArticles = [{ ...blockedArticles[0], id: 32, articleGuid: 'quarantine-32', articleTitle: 'Next pending article' }];
       return route.fulfill({ status: 204 });
@@ -275,7 +275,8 @@ test('feed request queue shows the total and loads further pages', async ({ page
     const path = url.pathname;
     const json = (body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
     if (path === '/api/auth/me') return json({ id: 1, email: 'admin@example.com', role: 'Administrator', refreshIntervalMinutes: null });
-    if (path === '/api/feeds' || path === '/api/folders' || path === '/api/admin/stop-words' || path === '/api/admin/blocked-articles') return json([]);
+    if (path === '/api/feeds' || path === '/api/folders' || path === '/api/admin/stop-words') return json([]);
+    if (path === '/api/admin/blocked-articles') return json({ articles: [], nextCursor: null });
     if (path === '/api/articles') return json({ items: [], hasMore: false });
     if (path === '/api/refresh') return json({ running: false });
     if (path === '/api/admin/settings') return json({ refreshIntervalMinutes: 15, sharedFeedTTLMinutes: 15, users: [] });

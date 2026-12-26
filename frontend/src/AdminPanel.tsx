@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import './i18n';
 import { useEffect, useEffectEvent, useState, type FormEvent } from 'react';
-import { api, errorMessage, isAbortError, stripMarkup, type AdminSettings, type BlockedFeedArticle, type FeedRequest, type SessionUser, type StopWord, type UserRole } from './api';
+import { api, errorMessage, isAbortError, stripMarkup, type AdminSettings, type BlockedFeedArticle, type FeedPreview, type FeedRequest, type SessionUser, type StopWord, type UserRole } from './api';
 import { ErrorToast } from './ErrorToast';
 
 const intervalChoices = [5, 10, 15, 30, 60, 120, 360, 720, 1440];
@@ -33,6 +33,10 @@ export function AdminPanel({ currentUserId, onSignedOut }: AdminPanelProps = {})
   const [loadingMoreRequests, setLoadingMoreRequests] = useState(false);
   const [stopWords, setStopWords] = useState<StopWord[]>([]);
   const [blockedArticles, setBlockedArticles] = useState<BlockedFeedArticle[]>([]);
+  const [blockedCursor, setBlockedCursor] = useState<string | null>(null);
+  const [loadingMoreBlocked, setLoadingMoreBlocked] = useState(false);
+  const [previews, setPreviews] = useState<Record<number, FeedPreview>>({});
+  const [previewingID, setPreviewingID] = useState<number | null>(null);
   const [refreshInterval, setRefreshInterval] = useState('15');
   const [sharedTTL, setSharedTTL] = useState('15');
   const [email, setEmail] = useState('');
@@ -65,7 +69,8 @@ export function AdminPanel({ currentUserId, onSignedOut }: AdminPanelProps = {})
     setFeedRequestTotal(requests.total);
     setFeedRequestCursor(requests.nextCursor);
     setStopWords(words);
-    setBlockedArticles(blocked);
+    setBlockedArticles(blocked.articles);
+    setBlockedCursor(blocked.nextCursor);
     setRefreshInterval(String(next.refreshIntervalMinutes));
     setSharedTTL(String(next.sharedFeedTTLMinutes));
   }
@@ -83,7 +88,8 @@ export function AdminPanel({ currentUserId, onSignedOut }: AdminPanelProps = {})
         setFeedRequestTotal(requests.total);
         setFeedRequestCursor(requests.nextCursor);
         setStopWords(words);
-        setBlockedArticles(blocked);
+        setBlockedArticles(blocked.articles);
+        setBlockedCursor(blocked.nextCursor);
         setRefreshInterval(String(next.refreshIntervalMinutes));
         setSharedTTL(String(next.sharedFeedTTLMinutes));
         setLoading(false);
@@ -161,11 +167,59 @@ export function AdminPanel({ currentUserId, onSignedOut }: AdminPanelProps = {})
     }
   }
 
-  async function decideFeedRequest(request: FeedRequest, approve: boolean) {
+  async function loadMoreBlocked() {
+    if (blockedCursor === null) return;
+    setError('');
+    setLoadingMoreBlocked(true);
+    try {
+      const page = await api.getBlockedFeedArticles(undefined, blockedCursor);
+      setBlockedArticles((current) => {
+        const known = new Set(current.map((item) => item.id));
+        return [...current, ...page.articles.filter((item) => !known.has(item.id))];
+      });
+      setBlockedCursor(page.nextCursor);
+    } catch (reason) {
+      setError(errorMessage(reason, t('errors.blockedArticlesLoad')));
+    } finally {
+      setLoadingMoreBlocked(false);
+    }
+  }
+
+  async function previewFeedRequest(request: FeedRequest) {
+    setError('');
+    setPreviewingID(request.id);
+    try {
+      const preview = await api.previewFeedRequest(request.id);
+      setPreviews((current) => ({ ...current, [request.id]: preview }));
+    } catch (reason) {
+      setError(errorMessage(reason, t('errors.feedPreview')));
+    } finally {
+      setPreviewingID(null);
+    }
+  }
+
+  function previewDetails(request: FeedRequest) {
+    const preview = previews[request.id];
+    if (!preview) return null;
+    // A feed that moved elsewhere is approved at its new address.
+    const moved = preview.isFeed && preview.url !== request.url;
+    return <div className="admin-feed-preview" role="status">
+      {preview.problem ? <p>{t('admin.previewProblem', { problem: preview.problem })}</p> : <>
+        <p>{t(preview.isFeed ? 'admin.previewFeed' : preview.candidates.length > 0 ? 'admin.previewPage' : 'admin.previewNoFeed', { title: preview.title || preview.url })}</p>
+        {preview.articles.length > 0 && <ul>{preview.articles.map((title, index) => <li key={index}>{stripMarkup(title)}</li>)}</ul>}
+        {(moved ? [{ url: preview.url, title: '' }] : preview.candidates).map((candidate) => <div className="admin-feed-candidate" key={candidate.url}>
+          <span>{candidate.title && <strong>{candidate.title}</strong>}<code>{candidate.url}</code></span>
+          <button className="secondary-button" type="button" aria-label={t('admin.approveCandidateFor', { url: candidate.url })} onClick={() => void decideFeedRequest(request, true, candidate.url)}>{t('admin.approveCandidate')}</button>
+        </div>)}
+      </>}
+    </div>;
+  }
+
+  async function decideFeedRequest(request: FeedRequest, approve: boolean, feedUrl?: string) {
     setError('');
     setNotice('');
     try {
-      if (approve) await api.approveFeedRequest(request.id);
+      if (approve) await (feedUrl ? api.approveFeedRequest(request.id, feedUrl) : api.approveFeedRequest(request.id));
       else await api.rejectFeedRequest(request.id);
       setFeedRequests((current) => current.filter((item) => item.id !== request.id));
       setFeedRequestTotal((current) => Math.max(0, current - 1));
@@ -187,7 +241,12 @@ export function AdminPanel({ currentUserId, onSignedOut }: AdminPanelProps = {})
         : article));
       setNotice(t(allow ? 'admin.articleAllowed' : 'admin.articleRejected'));
       try {
-        setBlockedArticles(await api.getBlockedFeedArticles());
+        const fresh = await api.getBlockedFeedArticles();
+        // Without further loaded pages the first page is the whole view.
+        if (blockedArticles.length <= 100) {
+          setBlockedArticles(fresh.articles);
+          setBlockedCursor(fresh.nextCursor);
+        }
       } catch {
         setError(t('errors.articleQueueRefresh'));
       }
@@ -303,21 +362,24 @@ export function AdminPanel({ currentUserId, onSignedOut }: AdminPanelProps = {})
     }
   }
 
+  function passwordForm() {
+    const user = confirmingAccount?.action === 'password' ? settings?.users.find((item) => item.id === confirmingAccount.userID) : undefined;
+    if (!user) return null;
+    return <form className="admin-account-confirm admin-password-form" onSubmit={(event) => void resetPassword(event, user)}>
+      <label className="admin-field-label" htmlFor="reset-password">{t('admin.newPasswordFor', { email: user.email })}</label>
+      <input className="admin-text-input" id="reset-password" key={user.id} type="password" autoComplete="new-password" autoFocus minLength={12} required value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder={t('profile.passwordHint')} />
+      <p>{t('admin.resetPasswordNote')}</p>
+      <div className="admin-request-actions">
+        <button className="primary-button" type="submit" disabled={accountBusyID === user.id}>{t('admin.setPassword')}</button>
+        <button className="secondary-button" type="button" onClick={() => setConfirmingAccount(null)}>{t('admin.cancelAction')}</button>
+      </div>
+    </form>;
+  }
+
   function accountActions(user: SessionUser) {
     const isSelf = user.id === currentUserId;
     const busy = accountBusyID === user.id;
-    if (confirmingAccount?.userID === user.id && confirmingAccount.action === 'password') {
-      return <form className="admin-account-confirm" onSubmit={(event) => void resetPassword(event, user)}>
-        <label className="admin-field-label" htmlFor={`password-${user.id}`}>{t('admin.newPasswordFor', { email: user.email })}</label>
-        <input className="admin-text-input" id={`password-${user.id}`} type="password" autoComplete="new-password" autoFocus minLength={12} required value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder={t('profile.passwordHint')} />
-        <p>{t('admin.resetPasswordNote')}</p>
-        <div className="admin-request-actions">
-          <button className="primary-button" type="submit" disabled={busy}>{t('admin.setPassword')}</button>
-          <button className="secondary-button" type="button" onClick={() => setConfirmingAccount(null)}>{t('admin.cancelAction')}</button>
-        </div>
-      </form>;
-    }
-    if (confirmingAccount?.userID === user.id) {
+    if (confirmingAccount?.userID === user.id && confirmingAccount.action !== 'password') {
       const disabling = confirmingAccount.action === 'disable';
       const prompt = disabling ? t('admin.confirmDisable', { email: user.email }) : t(isSelf ? 'admin.confirmSignOutSelf' : 'admin.confirmSignOut', { email: user.email });
       return <div className="admin-account-confirm" role="group" aria-label={prompt}>
@@ -395,10 +457,10 @@ export function AdminPanel({ currentUserId, onSignedOut }: AdminPanelProps = {})
               <div className="admin-card-heading"><span className="admin-card-icon users-icon">⌁</span><div><h2 id="feed-requests-title">{t('admin.feedRequests')}</h2><p>{t('admin.feedRequestsDescription')}</p></div><span className="admin-user-count">{feedRequestTotal}</span></div>
               {feedRequests.length === 0 ? (feedRequestCursor === null && <p className="admin-schedule-notice">{t('admin.noFeedRequests')}</p>) : <div className="admin-table-wrap"><table className="admin-table admin-requests-table"><thead><tr><th scope="col">{t('admin.feedRequestUrl')}</th><th scope="col">{t('admin.feedRequestUser')}</th><th scope="col">{t('admin.feedRequestFolder')}</th><th scope="col">{t('admin.feedRequestActions')}</th></tr></thead><tbody>
                 {feedRequests.map((request) => <tr key={request.id}>
-                  <td><a href={request.url} target="_blank" rel="noreferrer">{request.url}</a></td>
+                  <td><a href={request.url} target="_blank" rel="noreferrer">{request.url}</a>{previewDetails(request)}</td>
                   <td><ul className="admin-requesters">{requestersOf(request).map((requester) => <li key={requester}>{requester}</li>)}</ul></td>
                   <td>{request.folderName || t('folder.none')}</td>
-                  <td><div className="admin-request-actions"><button className="primary-button" type="button" onClick={() => void decideFeedRequest(request, true)}>{t('admin.approveFeed')}</button><button className="secondary-button" type="button" onClick={() => void decideFeedRequest(request, false)}>{t('admin.rejectFeed')}</button></div></td>
+                  <td><div className="admin-request-actions"><button className="secondary-button" type="button" disabled={previewingID !== null} aria-label={t('admin.previewRequestFor', { url: request.url })} onClick={() => void previewFeedRequest(request)}>{previewingID === request.id ? t('states.loading') : t('admin.previewRequest')}</button><button className="primary-button" type="button" onClick={() => void decideFeedRequest(request, true)}>{t('admin.approveFeed')}</button><button className="secondary-button" type="button" onClick={() => void decideFeedRequest(request, false)}>{t('admin.rejectFeed')}</button></div></td>
                 </tr>)}
               </tbody></table></div>}
               {feedRequestCursor !== null && <div className="admin-requests-more">
@@ -436,6 +498,10 @@ export function AdminPanel({ currentUserId, onSignedOut }: AdminPanelProps = {})
                   </div> : <span className="admin-field-note">{t(item.status === 'allowed' ? 'admin.articleAlreadyAllowed' : 'admin.legacyBlockedArticle')}</span>}</td>
                 </tr>)}
               </tbody></table></div>}
+              {blockedCursor !== null && <div className="admin-requests-more">
+                <p>{t('admin.blockedArticlesShown', { count: blockedArticles.length })}</p>
+                <button className="secondary-button" type="button" disabled={loadingMoreBlocked} onClick={() => void loadMoreBlocked()}>{loadingMoreBlocked ? t('states.loading') : t('actions.loadMore')}</button>
+              </div>}
             </section>}
 
             {activeSection === 'users' && <div className="admin-user-management">
@@ -464,6 +530,7 @@ export function AdminPanel({ currentUserId, onSignedOut }: AdminPanelProps = {})
                     <td>{accountActions(user)}</td>
                   </tr>)}
                 </tbody></table></div>
+                {passwordForm()}
                 <p className="admin-schedule-notice">{t('admin.scheduleNotice')}</p>
               </section>
             </div>}

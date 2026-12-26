@@ -3178,9 +3178,13 @@
             "description": "Approved; the source is created and every requester is subscribed where possible."
           },
           "400": {
-            "description": "Invalid ID. Error codes: `feed.request_id_invalid`.",
+            "description": "Invalid ID or address. Error codes: `feed.request_id_invalid`, `request.invalid_json`, `request.multiple_json_values`, `feed.url_too_long`, `feed.url_invalid`.",
             "x-error-codes": [
-              "feed.request_id_invalid"
+              "feed.request_id_invalid",
+              "request.invalid_json",
+              "request.multiple_json_values",
+              "feed.url_too_long",
+              "feed.url_invalid"
             ],
             "content": {
               "application/json": {
@@ -3235,6 +3239,184 @@
             "description": "Server or database error. Error codes: `feed.request_approve_failed`, `auth.session_check_failed`.",
             "x-error-codes": [
               "feed.request_approve_failed",
+              "auth.session_check_failed"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri",
+                    "maxLength": 2048,
+                    "description": "Approves this feed address instead of the requested one."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/feed-requests/{id}/preview": {
+      "post": {
+        "summary": "Check what a requested address serves",
+        "description": "Loads the address once, following redirects between public hosts, without storing or approving anything.",
+        "tags": [
+          "Administration"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Feed request ID.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A feed with its latest articles, a web page with the feeds it announces, or the reason the address could not be loaded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url",
+                    "isFeed",
+                    "title",
+                    "articles",
+                    "candidates",
+                    "problem"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "Address after redirects."
+                    },
+                    "isFeed": {
+                      "type": "boolean"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "articles": {
+                      "type": "array",
+                      "maxItems": 5,
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "candidates": {
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "url",
+                          "title"
+                        ],
+                        "properties": {
+                          "url": {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "problem": {
+                      "type": "string",
+                      "description": "Why the address could not be loaded; empty on success."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID. Error codes: `feed.request_id_invalid`.",
+            "x-error-codes": [
+              "feed.request_id_invalid"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in or the session expired. Error codes: `auth.sign_in_required`, `auth.session_expired`.",
+            "x-error-codes": [
+              "auth.sign_in_required",
+              "auth.session_expired"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: cross-site request or not an Administrator. Error codes: `auth.same_origin`, `auth.administrator_required`.",
+            "x-error-codes": [
+              "auth.same_origin",
+              "auth.administrator_required"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request not found. Error codes: `feed.request_not_found`.",
+            "x-error-codes": [
+              "feed.request_not_found"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error. Error codes: `feed.request_preview_failed`, `auth.session_check_failed`.",
+            "x-error-codes": [
+              "feed.request_preview_failed",
               "auth.session_check_failed"
             ],
             "content": {
@@ -3650,26 +3832,52 @@
               "maximum": 200,
               "default": 100
             }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Opaque cursor from `nextCursor` of the previous page.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Blocked-article log, pending first.",
+            "description": "One page of the blocked-article log, pending first.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/BlockedFeedArticle"
+                  "type": "object",
+                  "required": [
+                    "articles",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "articles": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BlockedFeedArticle"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Pass as `after` to load the next page; null on the last page."
+                    }
                   }
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid limit. Error codes: `admin.blocked_articles_limit_invalid`.",
+            "description": "Invalid limit or cursor. Error codes: `admin.blocked_articles_limit_invalid`, `admin.blocked_articles_cursor_invalid`.",
             "x-error-codes": [
-              "admin.blocked_articles_limit_invalid"
+              "admin.blocked_articles_limit_invalid",
+              "admin.blocked_articles_cursor_invalid"
             ],
             "content": {
               "application/json": {

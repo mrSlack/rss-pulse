@@ -121,7 +121,9 @@ test('a reader feed request can be rejected or approved by an administrator', as
       ? { items: [], hasMore: false }
       : path.endsWith('/refresh')
         ? { running: false }
-        : [];
+        : path.endsWith('/blocked-articles')
+          ? { articles: [], nextCursor: null }
+          : [];
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
 
@@ -161,7 +163,7 @@ test('a reader feed request can be rejected or approved by an administrator', as
   await openAdminQueue();
   await expect(page.getByText('https://reject.example/rss')).toBeVisible();
   await expect(page.locator('.admin-table tbody tr').filter({ hasText: 'https://reject.example/rss' })).toContainText('reader@example.com');
-  await page.getByRole('button', { name: 'Reject' }).click();
+  await page.getByRole('button', { name: 'Reject', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Feed request rejected.');
   await expect(page.getByText('https://reject.example/rss')).toHaveCount(0);
   expect(pendingRequests).toHaveLength(0);
@@ -175,7 +177,7 @@ test('a reader feed request can be rejected or approved by an administrator', as
   await openAdminQueue();
   await expect(page.getByText('https://approve.example/rss')).toBeVisible();
   await expect(page.locator('.admin-table tbody tr').filter({ hasText: 'https://approve.example/rss' })).toContainText('reader@example.com');
-  await page.getByRole('button', { name: 'Approve' }).click();
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Feed approved. It will be fetched after approval.');
   await expect(page.getByText('https://approve.example/rss')).toHaveCount(0);
   expect(pendingRequests).toHaveLength(0);

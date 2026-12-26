@@ -46,7 +46,7 @@ beforeEach(() => {
   apiMock.getStopWords.mockResolvedValue([]);
   apiMock.addStopWord.mockResolvedValue({ id: 1, term: 'blocked', createdAt: '2026-10-26T09:00:00Z' });
   apiMock.deleteStopWord.mockResolvedValue(undefined);
-  apiMock.getBlockedFeedArticles.mockResolvedValue([]);
+  apiMock.getBlockedFeedArticles.mockResolvedValue({ articles: [], nextCursor: null });
 });
 
 afterEach(() => cleanup());

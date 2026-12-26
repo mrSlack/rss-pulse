@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/pulse-reader/app/internal/auth"
+	"github.com/pulse-reader/app/internal/feeds"
 	"github.com/pulse-reader/app/internal/store"
 )
 
@@ -258,15 +260,57 @@ func (h *Handler) listFeedRequests(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"requests": page.Requests, "total": page.Total, "nextCursor": nextCursor})
 }
 
+// previewFeedRequest loads the requested address once, because an administrator asked
+// for it, and reports what it serves. Nothing is stored or approved. A failed download
+// is a result, not an API error: its reason helps to decide.
+func (h *Handler) previewFeedRequest(w http.ResponseWriter, r *http.Request) {
+	requestID, ok := optionalID(chi.URLParam(r, "id"))
+	if !ok || requestID == nil {
+		writeError(w, http.StatusBadRequest, "feed.request_id_invalid", "The feed request ID is invalid.")
+		return
+	}
+	address, err := h.store.FeedRequestURL(r.Context(), *requestID)
+	if err != nil {
+		writeStoreError(w, err, []storeError{{store.ErrNotFound, errFeedRequestNotFound}},
+			apiError{http.StatusInternalServerError, "feed.request_preview_failed", "The feed request could not be checked."})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), feeds.PreviewTimeout)
+	defer cancel()
+	result := struct {
+		feeds.Preview
+		Problem string `json:"problem"`
+	}{}
+	result.Preview, err = h.previewFeed(ctx, address)
+	if err != nil {
+		result.Preview = feeds.Preview{URL: address, Articles: []string{}, Candidates: []feeds.FeedCandidate{}}
+		result.Problem = err.Error()
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
 func (h *Handler) approveFeedRequest(w http.ResponseWriter, r *http.Request) {
 	requestID, ok := optionalID(chi.URLParam(r, "id"))
 	if !ok || requestID == nil {
 		writeError(w, http.StatusBadRequest, "feed.request_id_invalid", "The feed request ID is invalid.")
 		return
 	}
-	result, err := h.store.ApproveFeedRequest(r.Context(), *requestID)
+	// The body is optional; url approves another address, such as the feed found on the
+	// requested web page.
+	var request struct {
+		URL string `json:"url"`
+	}
+	if r.ContentLength != 0 && !decodeJSON(w, r, &request) {
+		return
+	}
+	request.URL = strings.TrimSpace(request.URL)
+	if len(request.URL) > 2048 {
+		writeError(w, http.StatusBadRequest, "feed.url_too_long", "The feed URL is too long.")
+		return
+	}
+	result, err := h.store.ApproveFeedRequestAs(r.Context(), *requestID, request.URL)
 	if err != nil {
-		writeStoreError(w, err, []storeError{{store.ErrNotFound, errFeedRequestNotFound}},
+		writeStoreError(w, err, []storeError{{store.ErrNotFound, errFeedRequestNotFound}, {store.ErrInvalidFeedURL, errFeedURLInvalid}},
 			apiError{http.StatusInternalServerError, "feed.request_approve_failed", "The feed request could not be approved."})
 		return
 	}
@@ -346,12 +390,26 @@ func (h *Handler) listBlockedFeedArticles(w http.ResponseWriter, r *http.Request
 		}
 		limit = parsed
 	}
-	items, err := h.store.ListBlockedFeedArticles(r.Context(), limit)
+	var after *store.BlockedArticleCursor
+	if r.URL.Query().Has("after") {
+		cursor, err := store.DecodeBlockedArticleCursor(r.URL.Query().Get("after"))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "admin.blocked_articles_cursor_invalid", "The log page cursor is invalid.")
+			return
+		}
+		after = &cursor
+	}
+	items, next, err := h.store.ListBlockedFeedArticlesPage(r.Context(), limit, after)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "admin.blocked_articles_load_failed", "The blocked-article log could not be loaded.")
 		return
 	}
-	writeJSON(w, http.StatusOK, items)
+	var nextCursor *string
+	if next != nil {
+		encoded := store.EncodeBlockedArticleCursor(*next)
+		nextCursor = &encoded
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"articles": items, "nextCursor": nextCursor})
 }
 
 func (h *Handler) allowBlockedFeedArticle(w http.ResponseWriter, r *http.Request) {
