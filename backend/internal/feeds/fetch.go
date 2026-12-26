@@ -62,10 +62,6 @@ type download struct {
 }
 
 func (f fetcher) download(ctx context.Context, rawURL string, validators Validators) (download, error) {
-	return f.get(ctx, rawURL, "application/atom+xml, application/rss+xml, application/xml, text/xml, */*;q=0.8", maxFeedBytes, validators)
-}
-
-func (f fetcher) get(ctx context.Context, rawURL, accept string, maxBytes int64, validators Validators) (download, error) {
 	feedURL, err := f.validate(ctx, strings.TrimSpace(rawURL))
 	if err != nil {
 		return download{}, err
@@ -75,7 +71,7 @@ func (f fetcher) get(ctx context.Context, rawURL, accept string, maxBytes int64,
 	if err != nil {
 		return download{}, errors.New("could not prepare the RSS feed request")
 	}
-	request.Header.Set("Accept", accept)
+	request.Header.Set("Accept", "application/atom+xml, application/rss+xml, application/xml, text/xml, */*;q=0.8")
 	request.Header.Set("User-Agent", "PulseReader/0.1 (+self-hosted RSS reader)")
 	conditional := validators.ETag != "" || validators.LastModified != ""
 	if validators.ETag != "" {
@@ -97,12 +93,12 @@ func (f fetcher) get(ctx context.Context, rawURL, accept string, maxBytes int64,
 		return download{}, fmt.Errorf("the source returned HTTP %d", response.StatusCode)
 	}
 
-	body, err := io.ReadAll(io.LimitReader(response.Body, maxBytes+1))
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxFeedBytes+1))
 	if err != nil {
 		return download{}, errors.New("could not read the RSS source response")
 	}
-	if int64(len(body)) > maxBytes {
-		return download{}, fmt.Errorf("the file exceeds the %d MB size limit", maxBytes>>20)
+	if len(body) > maxFeedBytes {
+		return download{}, errors.New("the RSS feed exceeds the 5 MB size limit")
 	}
 	finalURL := feedURL
 	if response.Request != nil && response.Request.URL != nil {

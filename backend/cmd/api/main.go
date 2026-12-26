@@ -17,7 +17,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/pulse-reader/app/internal/digest"
-	"github.com/pulse-reader/app/internal/feeds"
 	"github.com/pulse-reader/app/internal/httpapi"
 	"github.com/pulse-reader/app/internal/maintenance"
 	"github.com/pulse-reader/app/internal/metrics"
@@ -60,13 +59,6 @@ func main() {
 	mailer, err := digest.MailerFromEnv(os.Getenv)
 	if err != nil {
 		fatal("invalid mail configuration", err)
-	}
-	imageProxy := true
-	if raw := os.Getenv("IMAGE_PROXY"); raw != "" {
-		imageProxy, err = strconv.ParseBool(raw)
-		if err != nil {
-			fatal("IMAGE_PROXY must be true or false", err)
-		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -116,9 +108,6 @@ func main() {
 		}
 	}
 	options := []httpapi.Option{httpapi.WithTrustedProxies(trustedProxies), httpapi.WithLogger(logger), httpapi.WithMetrics(appMetrics)}
-	if imageProxy {
-		options = append(options, httpapi.WithImageProxy(feeds.LoadImage))
-	}
 	var digestDone <-chan struct{}
 	if mailer != nil {
 		logger.Info("e-mail digest enabled")

@@ -56,8 +56,6 @@ export function requestStrategy(request: RequestInfo, origin: string): Strategy 
   const url = new URL(request.url);
   if (url.origin !== origin) return 'network';
   const path = url.pathname;
-  // Images are left to the browser's own cache.
-  if (/^\/api\/articles\/\d+\/images\//.test(path)) return 'network';
   if (path === '/api' || path.startsWith('/api/')) return isOfflineReadablePath(path) ? 'api' : 'network';
   if (path === '/sw.js') return 'network';
   if (request.mode === 'navigate') return 'navigation';

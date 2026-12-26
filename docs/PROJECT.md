@@ -219,15 +219,6 @@ The health endpoint is public. Library and administrative endpoints require auth
 - **Same rules as the web interface.** Lists, unread counts, and "mark all as read" use the same query conditions, so articles hidden by a rule stay hidden. Subscribing to an address nobody has approved files a feed request and fetches nothing.
 - **Not supported:** deleting folders, labels on single articles, likes, and search.
 
-### Article images
-
-The API lists the images of each article (`images`, at most eight; `backend/internal/feeds/images.go`). With `IMAGE_PROXY=true` (the default) their addresses lead to `GET /api/articles/{id}/images/{key}`, which downloads the image from its source, so publishers and their image hosts do not see the readers' IP addresses. With `false`, browsers load images directly, as before December 2026.
-
-- The address always comes from the stored article of a feed the user subscribes to; the request only names the article and a hash of the address. The proxy cannot be used to fetch anything else. Connections use the same public-address check as feeds, on every redirect; redirects to other hosts are allowed because image addresses often lead to a CDN.
-- The type is recognized from the content. PNG, JPEG, GIF, WebP, AVIF, BMP, and ICO are served; SVG is not, because it can contain scripts and would come from Pulse's own origin. The limit is 8 MB per image and 32 images at a time in the API.
-- Images are not stored on the server. Browsers keep them for a day; the service worker does not store them for offline reading. An image that cannot be loaded is hidden, never loaded directly instead.
-- Not covered: podcast and video files, which the browser requests from the publisher when the user presses play, and feed reader apps, which receive the original article markup.
-
 ### E-mail digest
 
 With `SMTP_HOST` set, users can turn on a daily or weekly (Monday) summary of new unread articles in their profile (`/api/digest`, `backend/internal/digest/`). Without it, the profile does not show the setting. SMTP settings exist only in the environment, never in the database, the interface, or logs.

@@ -30,7 +30,6 @@ describe('service worker request strategy', () => {
     expect(strategy('GET', '/api/articles?filter=all&limit=20')).toBe('api');
     expect(strategy('GET', '/api/articles?filter=unread&before=abc')).toBe('api');
     expect(strategy('GET', '/api/articles/42')).toBe('api');
-    expect(strategy('GET', '/api/articles/42/images/0a1b')).toBe('network');
     expect(strategy('GET', '/api/feeds')).toBe('api');
     expect(strategy('GET', '/api/folders')).toBe('api');
   });

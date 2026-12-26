@@ -42,8 +42,6 @@ export type AppPassword = { id: number; name: string; createdAt: string; lastUse
 export type Digest = { available: boolean; frequency: 'off' | 'daily' | 'weekly'; hour: number; timeZone: string; language: string };
 export type Rule = { id: number; term: string; action: RuleAction; feedId: number | null };
 
-export type ArticleImage = { src: string; alt: string };
-
 export type Article = {
   id: number;
   feedId: number;
@@ -59,8 +57,6 @@ export type Article = {
   isLiked: boolean;
   /** Attached audio or video; missing from responses stored offline by an older version. */
   enclosure?: { url: string; type: string } | null;
-  /** Missing from responses stored offline by an older version. */
-  images?: ArticleImage[];
 };
 
 export type ArticlePage = {
@@ -428,4 +424,40 @@ export function stripMarkup(value: string): string {
   // Words of neighbouring blocks are separate even without white space in the markup.
   for (const block of Array.from(parsed.body.querySelectorAll('p, div, br, li, tr, td, th, dt, dd, h1, h2, h3, h4, h5, h6, blockquote, pre, figcaption'))) block.after(' ');
   return (parsed.body.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+export type ArticleImage = { src: string; alt: string };
+
+export function extractArticleImages(markup: string, articleUrl: string): ArticleImage[] {
+  let base: URL;
+  try {
+    base = new URL(articleUrl);
+    if (base.protocol !== 'http:' && base.protocol !== 'https:') return [];
+  } catch {
+    return [];
+  }
+
+  const parsed = new DOMParser().parseFromString(markup || '', 'text/html');
+  const images = new Map<string, ArticleImage>();
+  for (const element of Array.from(parsed.querySelectorAll('img, source'))) {
+    const primarySource = ['src', 'data-src', 'data-original', 'data-lazy-src']
+      .map((attribute) => element.getAttribute(attribute)?.trim() || '')
+      .find(Boolean);
+    const srcset = element.getAttribute('srcset') || element.getAttribute('data-srcset') || '';
+    const candidates = primarySource
+      ? [primarySource]
+      : srcset.split(',').map((candidate) => candidate.trim().split(/\s+/, 1)[0]).filter(Boolean).slice(-1);
+    const alt = element.tagName.toLowerCase() === 'img' ? element.getAttribute('alt')?.trim() || '' : '';
+
+    for (const candidate of candidates) {
+      try {
+        const resolved = new URL(candidate, base);
+        if (!['http:', 'https:'].includes(resolved.protocol) || resolved.username || resolved.password) continue;
+        if (!images.has(resolved.href) || alt) images.set(resolved.href, { src: resolved.href, alt });
+      } catch {
+        // Ignore malformed source attributes from the feed.
+      }
+    }
+  }
+  return Array.from(images.values()).slice(0, 8);
 }

@@ -234,7 +234,7 @@ deleted by retention (`docs/PROJECT.md`, deferred work).
 Decisions (2026-11-01, delegated to the implementer by the owner): Q1 — 180 days
 for unsaved articles, 90 days for decided quarantine records; Q2 — add account
 disabling; Q3 — shortest subscriber interval, bounded below by the shared TTL;
-Q4 — keep loading remote images directly, task 5.6 deferred (superseded in December 2026 by the image proxy, see "Article images" in `PROJECT.md`); Q5 — remove the
+Q4 — keep loading remote images directly, task 5.6 deferred; Q5 — remove the
 binary going forward only. Stage branches are merged into `improvements`.
 
 1. Retention period for unsaved articles and for decided quarantine records
