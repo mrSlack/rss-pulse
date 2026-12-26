@@ -41,18 +41,20 @@ func (h *Handler) updateDigest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "digest.hour_invalid", "The hour must be between 0 and 23.")
 		return
 	}
-	if _, ok := digest.LoadZone(settings.TimeZone); !ok {
-		writeError(w, http.StatusBadRequest, "digest.time_zone_invalid", "The time zone is not recognized.")
-		return
-	}
-	if !digest.SupportsLanguage(settings.Language) {
-		writeError(w, http.StatusBadRequest, "digest.language_invalid", "The language is not supported.")
-		return
-	}
-	// Turning the digest off always works.
-	if !h.digestAvailable && settings.Frequency != store.DigestOff {
-		writeError(w, http.StatusConflict, "digest.unavailable", "This server is not set up to send e-mail.")
-		return
+	// Turning the digest off always works, also with a time zone this server does not know.
+	if settings.Frequency != store.DigestOff {
+		if _, ok := digest.LoadZone(settings.TimeZone); !ok {
+			writeError(w, http.StatusBadRequest, "digest.time_zone_invalid", "The time zone is not recognized.")
+			return
+		}
+		if !digest.SupportsLanguage(settings.Language) {
+			writeError(w, http.StatusBadRequest, "digest.language_invalid", "The language is not supported.")
+			return
+		}
+		if !h.digestAvailable {
+			writeError(w, http.StatusConflict, "digest.unavailable", "This server is not set up to send e-mail.")
+			return
+		}
 	}
 	user, _ := currentUser(r)
 	now := h.now()

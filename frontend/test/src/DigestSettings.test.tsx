@@ -27,6 +27,14 @@ it('turns the digest on with the time zone of this device', async () => {
   expect(await screen.findByText('Digest settings saved.')).toBeTruthy();
 });
 
+it('shows the stored time zone until another time is chosen', async () => {
+  const user = userEvent.setup();
+  apiMock.getDigest.mockResolvedValue({ ...off, frequency: 'daily', timeZone: 'Pacific/Auckland' });
+  render(<DigestSettings email="reader@example.com" />);
+  await user.selectOptions(await screen.findByLabelText('Time (Pacific/Auckland)'), '9');
+  expect(screen.getByLabelText(`Time (${Intl.DateTimeFormat().resolvedOptions().timeZone})`)).toBeTruthy();
+});
+
 it('is not offered when the server cannot send e-mail', async () => {
   apiMock.getDigest.mockResolvedValue({ ...off, available: false });
   const { container } = render(<DigestSettings email="reader@example.com" />);

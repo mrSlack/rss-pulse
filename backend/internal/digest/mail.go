@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"mime"
@@ -33,6 +34,8 @@ type Mailer struct {
 	from                 mail.Address
 	// PublicURL is the address of Pulse named in messages; empty leaves it out.
 	PublicURL string
+	// rootCAs replaces the system's certificate authorities in tests.
+	rootCAs *x509.CertPool
 }
 
 // MailerFromEnv reads the SMTP_* variables and PUBLIC_URL. Without SMTP_HOST it returns
@@ -98,7 +101,7 @@ func (m *Mailer) Send(ctx context.Context, to, subject, body string) error {
 	// Ends a hanging conversation when the API shuts down.
 	stop := context.AfterFunc(ctx, func() { _ = connection.Close() })
 	defer stop()
-	config := &tls.Config{ServerName: m.host, MinVersion: tls.VersionTLS12}
+	config := &tls.Config{ServerName: m.host, RootCAs: m.rootCAs, MinVersion: tls.VersionTLS12}
 	if m.security == tlsImplicit {
 		connection = tls.Client(connection, config)
 	}

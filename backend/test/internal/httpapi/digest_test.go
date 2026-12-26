@@ -229,6 +229,11 @@ func TestDigestSettingsAreValidated(t *testing.T) {
 		assertErrorCode(t, authenticatedRequest(t, handler, http.MethodPut, "/api/digest", body, reader), http.StatusBadRequest, code)
 	}
 	without := httpapi.New(repository, syncer.NewControl(), false)
+	for _, handler := range []http.Handler{handler, without} {
+		if response := authenticatedRequest(t, handler, http.MethodPut, "/api/digest", `{"frequency":"off","hour":7,"timeZone":"Mars/Base","language":"xx"}`, reader); response.Code != http.StatusOK {
+			t.Fatalf("turning the digest off = %d %s", response.Code, response.Body.String())
+		}
+	}
 	assertErrorCode(t, authenticatedRequest(t, without, http.MethodPut, "/api/digest", `{"frequency":"daily","hour":7,"timeZone":"UTC","language":"en"}`, reader), http.StatusConflict, "digest.unavailable")
 	if response := authenticatedRequest(t, without, http.MethodGet, "/api/digest", "", reader); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"available":false,"frequency":"off"`) {
 		t.Fatalf("settings = %d %s", response.Code, response.Body.String())
