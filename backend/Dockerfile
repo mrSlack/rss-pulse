@@ -1,4 +1,4 @@
-FROM golang:1.27.3-alpine3.24
+FROM golang:1.27.5-alpine3.24
 
 RUN apk add --no-cache ca-certificates
 WORKDIR /workspace/backend
