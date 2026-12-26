@@ -1369,6 +1369,102 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Unsubscribe from a feed",
+        "tags": [
+          "Library"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Subscription ID.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Subscription removed, with the user's read, saved and liked state of its articles."
+          },
+          "400": {
+            "description": "Invalid ID. Error codes: `feed.id_invalid`.",
+            "x-error-codes": [
+              "feed.id_invalid"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in or the session expired. Error codes: `auth.sign_in_required`, `auth.session_expired`.",
+            "x-error-codes": [
+              "auth.sign_in_required",
+              "auth.session_expired"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: cross-site request. Error codes: `auth.same_origin`.",
+            "x-error-codes": [
+              "auth.same_origin"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Subscription not found or not owned. Error codes: `feed.not_found`.",
+            "x-error-codes": [
+              "feed.not_found"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error. Error codes: `feed.delete_failed`, `auth.session_check_failed`.",
+            "x-error-codes": [
+              "feed.delete_failed",
+              "auth.session_check_failed"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/articles": {
@@ -2603,6 +2699,141 @@
             "description": "Server or database error. Error codes: `admin.user_sign_out_failed`, `auth.session_check_failed`.",
             "x-error-codes": [
               "admin.user_sign_out_failed",
+              "auth.session_check_failed"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/users/{id}/password": {
+      "post": {
+        "summary": "Reset another user's password",
+        "tags": [
+          "Administration"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "User ID.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "password"
+                ],
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "minLength": 12
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password set and all sessions of the user revoked."
+          },
+          "400": {
+            "description": "Invalid request. Error codes: `request.invalid_json`, `request.multiple_json_values`, `admin.user_id_invalid`, `admin.password_too_short`.",
+            "x-error-codes": [
+              "request.invalid_json",
+              "request.multiple_json_values",
+              "admin.user_id_invalid",
+              "admin.password_too_short"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in or the session expired. Error codes: `auth.sign_in_required`, `auth.session_expired`.",
+            "x-error-codes": [
+              "auth.sign_in_required",
+              "auth.session_expired"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: cross-site request or not an Administrator. Error codes: `auth.same_origin`, `auth.administrator_required`.",
+            "x-error-codes": [
+              "auth.same_origin",
+              "auth.administrator_required"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found. Error codes: `user.not_found`.",
+            "x-error-codes": [
+              "user.not_found"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Your own password is changed in the profile. Error codes: `admin.cannot_reset_own_password`.",
+            "x-error-codes": [
+              "admin.cannot_reset_own_password"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error. Error codes: `admin.password_reset_failed`, `auth.session_check_failed`.",
+            "x-error-codes": [
+              "admin.password_reset_failed",
               "auth.session_check_failed"
             ],
             "content": {

@@ -103,6 +103,27 @@ func (s *Store) ChangeUserPassword(ctx context.Context, userID int64, passwordHa
 	return tx.Commit(ctx)
 }
 
+// ResetUserPassword sets a new password chosen by an administrator and signs the user
+// out everywhere.
+func (s *Store) ResetUserPassword(ctx context.Context, userID int64, passwordHash string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `UPDATE users SET password_hash=$2,updated_at=NOW() WHERE id=$1`, userID, passwordHash)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, userID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id,email,role,refresh_interval_minutes,disabled_at FROM users ORDER BY LOWER(email),id`)
 	if err != nil {

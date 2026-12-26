@@ -36,6 +36,7 @@ type Props = {
   viewTitle: string;
   onFeedSubscribed: (feed: Feed) => void;
   onFeedUpdated: (feed: Feed, urlChanged: boolean) => void;
+  onFeedUnsubscribed: (feed: Feed) => void;
   onFolderCreated: (folder: Folder) => void;
   onFolderUpdated: (folder: Folder) => void;
   onFolderDeleted: (folder: Folder, deletion: FolderDeletion) => void;
@@ -54,7 +55,7 @@ function ReaderDialog({ dialog, onOpen, onClose, user, feeds, folders, viewTitle
     case 'feed':
     case 'editFeed': {
       const feed = dialog.kind === 'editFeed' ? dialog.feed : null;
-      return <FeedModal key={feed ? `feed-${feed.id}` : 'feed'} feed={feed} folders={folders} onClose={onClose} onSubscribed={handlers.onFeedSubscribed} onUpdated={handlers.onFeedUpdated} />;
+      return <FeedModal key={feed ? `feed-${feed.id}` : 'feed'} feed={feed} folders={folders} onClose={onClose} onSubscribed={handlers.onFeedSubscribed} onUpdated={handlers.onFeedUpdated} onUnsubscribed={handlers.onFeedUnsubscribed} />;
     }
     case 'folder':
     case 'editFolder': {

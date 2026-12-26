@@ -13,10 +13,11 @@ type Props = {
   onClose: () => void;
   onSubscribed: (feed: Feed) => void;
   onUpdated: (feed: Feed, urlChanged: boolean) => void;
+  onUnsubscribed: (feed: Feed) => void;
 };
 
 /** Adds a feed (or requests its approval) or edits a subscription. */
-export function FeedModal({ feed, folders, onClose, onSubscribed, onUpdated }: Props) {
+export function FeedModal({ feed, folders, onClose, onSubscribed, onUpdated, onUnsubscribed }: Props) {
   const { t } = useTranslation();
   const editing = feed !== null;
   const [feedUrl, setFeedUrl] = useState(feed?.url ?? '');
@@ -25,6 +26,21 @@ export function FeedModal({ feed, folders, onClose, onSubscribed, onUpdated }: P
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [formNotice, setFormNotice] = useState('');
+  const [confirmingRemoval, setConfirmingRemoval] = useState(false);
+
+  async function unsubscribe() {
+    if (!feed) return;
+    setFormError('');
+    setSubmitting(true);
+    try {
+      await api.deleteFeed(feed.id);
+      onUnsubscribed(feed);
+    } catch (reason) {
+      setFormError(errorMessage(reason, t('errors.feedDelete')));
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,6 +93,13 @@ export function FeedModal({ feed, folders, onClose, onSubscribed, onUpdated }: P
         <ErrorToast message={formError} onDismiss={() => setFormError('')} />
         {formNotice && <p className="profile-success" role="status">{formNotice}</p>}
         <button className="primary-button modal-submit" type="submit" disabled={submitting}>{submitting ? <><span className="button-spinner" />{editing ? t('states.saving') : t('states.checkingFeed')}</> : editing ? <>{t('actions.saveChanges')}<Icon name="arrow" size={16} /></> : <>{t('actions.subscribe')}<Icon name="arrow" size={16} /></>}</button>
+        {feed && (confirmingRemoval
+          ? <div className="feed-unsubscribe" role="group" aria-label={t('feedModal.unsubscribe')}>
+            <p>{t('feedModal.unsubscribeWarning', { title: feed.title })}</p>
+            <button className="folder-delete-confirm" type="button" disabled={submitting} onClick={() => void unsubscribe()}>{t('feedModal.unsubscribeConfirm')}</button>
+            <button className="secondary-button" type="button" disabled={submitting} onClick={() => setConfirmingRemoval(false)}>{t('admin.cancelAction')}</button>
+          </div>
+          : <button className="feed-unsubscribe-button" type="button" disabled={submitting} onClick={() => setConfirmingRemoval(true)}><Icon name="trash" size={15} />{t('feedModal.unsubscribe')}</button>)}
       </form>
     </ModalFrame>
   );

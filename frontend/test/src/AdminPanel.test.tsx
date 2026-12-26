@@ -18,6 +18,7 @@ const apiMock = vi.hoisted(() => ({
   createUser: vi.fn(),
   updateUser: vi.fn(),
   signOutUser: vi.fn(),
+  resetUserPassword: vi.fn(),
 }));
 
 vi.mock('../../src/api', async (importOriginal) => ({
@@ -59,6 +60,19 @@ describe('AdminPanel', () => {
     expect(screen.getByLabelText('Scheduler interval, minutes')).toBeTruthy();
     expect(screen.getByLabelText('Shared source TTL, minutes')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Users' })).toBeNull();
+  });
+
+  it('resets the password of another user only', async () => {
+    const user = userEvent.setup();
+    apiMock.resetUserPassword.mockResolvedValue(undefined);
+    render(<AdminPanel currentUserId={1} />);
+    await user.click(await screen.findByRole('button', { name: 'Users' }));
+    expect(screen.queryByRole('button', { name: 'Reset password for admin@example.com' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Reset password for reader@example.com' }));
+    await user.type(screen.getByLabelText('New password for reader@example.com'), 'a-brand-new-password');
+    await user.click(screen.getByRole('button', { name: 'Set password' }));
+    expect(apiMock.resetUserPassword).toHaveBeenCalledWith(2, 'a-brand-new-password');
+    expect(await screen.findByText('Password reset for reader@example.com.')).toBeTruthy();
   });
 
   it('creates accounts, saves settings, and changes a user override', async () => {

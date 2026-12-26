@@ -10,6 +10,7 @@ const apiMock = vi.hoisted(() => ({
   getFolders: vi.fn(),
   getArticles: vi.fn(),
   updateFeed: vi.fn(),
+  deleteFeed: vi.fn(),
   refresh: vi.fn(),
   refreshStatus: vi.fn(),
 }));
@@ -67,6 +68,19 @@ describe('feed editing', () => {
     await waitFor(() => expect(apiMock.refreshStatus).toHaveBeenCalled(), { timeout: 8000 });
     expect(apiMock.refresh).not.toHaveBeenCalled();
   }, 15000);
+
+  it('unsubscribes after a confirmation', async () => {
+    const user = userEvent.setup();
+    apiMock.deleteFeed.mockResolvedValue(undefined);
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Edit Example feed' }));
+    await user.click(screen.getByRole('button', { name: 'Unsubscribe' }));
+    expect(apiMock.deleteFeed).not.toHaveBeenCalled();
+    apiMock.getFeeds.mockResolvedValue([]);
+    await user.click(screen.getByRole('button', { name: 'Yes, unsubscribe' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit Example feed' })).toBeNull());
+    expect(apiMock.deleteFeed).toHaveBeenCalledWith(1);
+  });
 
   it('does not wait for a refresh when only the name changes', async () => {
     apiMock.updateFeed.mockResolvedValue(feed);

@@ -43,6 +43,10 @@ export function useLibrary(onError: (message: string) => void) {
     setFeeds((current) => current.map((feed) => feed.id === updated.id ? updated : feed));
   }, []);
 
+  const removeFeed = useCallback((id: number) => {
+    setFeeds((current) => current.filter((feed) => feed.id !== id));
+  }, []);
+
   const addFolder = useCallback((created: Folder) => setFolders((current) => [...current, created]), []);
 
   const replaceFolder = useCallback((updated: Folder) => {
@@ -63,5 +67,5 @@ export function useLibrary(onError: (message: string) => void) {
       : current.map((feed) => feed.folderId === removed.id ? { ...feed, folderId: targetId, folderName: targetName } : feed));
   }, [feeds, folders]);
 
-  return { feeds, folders, refreshStructure, addFeed, replaceFeed, addFolder, replaceFolder, removeFolder };
+  return { feeds, folders, refreshStructure, addFeed, replaceFeed, removeFeed, addFolder, replaceFolder, removeFolder };
 }

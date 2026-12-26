@@ -103,6 +103,15 @@ export function Reader({ user, theme, onToggleTheme, onUserUpdated, onSignOut, o
     if (urlChanged) void runRefresh(false);
   }
 
+  function feedUnsubscribed(removed: Feed) {
+    library.removeFeed(removed.id);
+    setModal(null);
+    if (view.feedId === removed.id) view.resetToAll();
+    feed.setSelectedId(null);
+    reload();
+    void refreshStructure();
+  }
+
   function folderDeleted(folder: Folder, deletion: FolderDeletion) {
     const affectedFeedIds = library.feeds.filter((item) => item.folderId === folder.id).map((item) => item.id);
     library.removeFolder(folder, deletion);
@@ -250,6 +259,7 @@ export function Reader({ user, theme, onToggleTheme, onUserUpdated, onSignOut, o
         viewTitle={pageTitle}
         onFeedSubscribed={(created) => void feedSubscribed(created)}
         onFeedUpdated={(updated, urlChanged) => void feedUpdated(updated, urlChanged)}
+        onFeedUnsubscribed={feedUnsubscribed}
         onFolderCreated={(created) => { library.addFolder(created); setModal(null); }}
         onFolderUpdated={(updated) => { library.replaceFolder(updated); setModal(null); }}
         onFolderDeleted={folderDeleted}

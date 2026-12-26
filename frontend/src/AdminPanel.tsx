@@ -6,7 +6,7 @@ import { ErrorToast } from './ErrorToast';
 
 const intervalChoices = [5, 10, 15, 30, 60, 120, 360, 720, 1440];
 type AdminSection = 'settings' | 'feedRequests' | 'filter' | 'blocked' | 'users';
-type AccountAction = { userID: number; action: 'disable' | 'signOut' };
+type AccountAction = { userID: number; action: 'disable' | 'signOut' | 'password' };
 
 type AdminPanelProps = {
   /** The signed-in administrator; their own row cannot be disabled or change role. */
@@ -45,6 +45,7 @@ export function AdminPanel({ currentUserId, onSignedOut }: AdminPanelProps = {})
   const [stopWordInput, setStopWordInput] = useState('');
   const [moderatingIDs, setModeratingIDs] = useState<number[]>([]);
   const [confirmingAccount, setConfirmingAccount] = useState<AccountAction | null>(null);
+  const [newPassword, setNewPassword] = useState('');
   const [accountBusyID, setAccountBusyID] = useState<number | null>(null);
 
   const sections: { id: AdminSection; label: string; icon: string; count?: number }[] = [
@@ -285,9 +286,37 @@ export function AdminPanel({ currentUserId, onSignedOut }: AdminPanelProps = {})
     }
   }
 
+  async function resetPassword(event: FormEvent<HTMLFormElement>, user: SessionUser) {
+    event.preventDefault();
+    setError('');
+    setNotice('');
+    setAccountBusyID(user.id);
+    try {
+      await api.resetUserPassword(user.id, newPassword);
+      setNewPassword('');
+      setConfirmingAccount(null);
+      setNotice(t('admin.passwordResetNotice', { email: user.email }));
+    } catch (reason) {
+      setError(errorMessage(reason, t('errors.passwordReset')));
+    } finally {
+      setAccountBusyID(null);
+    }
+  }
+
   function accountActions(user: SessionUser) {
     const isSelf = user.id === currentUserId;
     const busy = accountBusyID === user.id;
+    if (confirmingAccount?.userID === user.id && confirmingAccount.action === 'password') {
+      return <form className="admin-account-confirm" onSubmit={(event) => void resetPassword(event, user)}>
+        <label className="admin-field-label" htmlFor={`password-${user.id}`}>{t('admin.newPasswordFor', { email: user.email })}</label>
+        <input className="admin-text-input" id={`password-${user.id}`} type="password" autoComplete="new-password" autoFocus minLength={12} required value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder={t('profile.passwordHint')} />
+        <p>{t('admin.resetPasswordNote')}</p>
+        <div className="admin-request-actions">
+          <button className="primary-button" type="submit" disabled={busy}>{t('admin.setPassword')}</button>
+          <button className="secondary-button" type="button" onClick={() => setConfirmingAccount(null)}>{t('admin.cancelAction')}</button>
+        </div>
+      </form>;
+    }
     if (confirmingAccount?.userID === user.id) {
       const disabling = confirmingAccount.action === 'disable';
       const prompt = disabling ? t('admin.confirmDisable', { email: user.email }) : t(isSelf ? 'admin.confirmSignOutSelf' : 'admin.confirmSignOut', { email: user.email });
@@ -303,6 +332,7 @@ export function AdminPanel({ currentUserId, onSignedOut }: AdminPanelProps = {})
       {!isSelf && (user.disabled
         ? <button className="secondary-button" type="button" disabled={busy} aria-label={t('admin.enableAccountFor', { email: user.email })} onClick={() => void setAccountDisabled(user, false)}>{t('admin.enableAccount')}</button>
         : <button className="secondary-button admin-danger-button" type="button" disabled={busy} aria-label={t('admin.disableAccountFor', { email: user.email })} onClick={() => setConfirmingAccount({ userID: user.id, action: 'disable' })}>{t('admin.disableAccount')}</button>)}
+      {!isSelf && <button className="secondary-button" type="button" disabled={busy} aria-label={t('admin.resetPasswordFor', { email: user.email })} onClick={() => { setNewPassword(''); setConfirmingAccount({ userID: user.id, action: 'password' }); }}>{t('admin.resetPassword')}</button>}
       {!user.disabled && <button className="secondary-button" type="button" disabled={busy} aria-label={t('admin.signOutEverywhereFor', { email: user.email })} onClick={() => setConfirmingAccount({ userID: user.id, action: 'signOut' })}>{t('admin.signOutEverywhere')}</button>}
     </div>;
   }

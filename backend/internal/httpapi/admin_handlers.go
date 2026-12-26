@@ -154,6 +154,44 @@ func (h *Handler) signOutAdminUser(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// resetAdminUserPassword sets a password for another user who forgot theirs and ends
+// their sessions. Administrators change their own password in the profile, which asks
+// for the current one, so a stolen session cannot take the account over.
+func (h *Handler) resetAdminUserPassword(w http.ResponseWriter, r *http.Request) {
+	userID, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil || userID < 1 {
+		writeError(w, http.StatusBadRequest, "admin.user_id_invalid", "The user ID is invalid.")
+		return
+	}
+	var request struct {
+		Password string `json:"password"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if len([]rune(request.Password)) < 12 {
+		writeError(w, http.StatusBadRequest, "admin.password_too_short", "The password must contain at least 12 characters.")
+		return
+	}
+	actor, _ := currentUser(r)
+	if actor.ID == userID {
+		writeError(w, http.StatusConflict, "admin.cannot_reset_own_password", "Change your own password in your profile.")
+		return
+	}
+	passwordHash, err := auth.HashPassword(request.Password)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "admin.password_reset_failed", "The password could not be reset.")
+		return
+	}
+	if err := h.store.ResetUserPassword(r.Context(), userID, passwordHash); err != nil {
+		writeStoreError(w, err, []storeError{{store.ErrNotFound, errUserNotFound}},
+			apiError{http.StatusInternalServerError, "admin.password_reset_failed", "The password could not be reset."})
+		return
+	}
+	h.logger.InfoContext(r.Context(), "password reset by administrator", slog.Int64("user_id", userID), slog.Int64("actor_id", actor.ID))
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) getAdminSettings(w http.ResponseWriter, r *http.Request) {
 	settings, err := h.store.GetAdminSettings(r.Context())
 	if err != nil {

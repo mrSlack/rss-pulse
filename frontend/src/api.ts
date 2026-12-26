@@ -320,6 +320,7 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(feed),
     }),
+  deleteFeed: (id: number) => request<void>(`/feeds/${id}`, { method: 'DELETE' }),
   createFolder: (name: string, color: FolderColor) =>
     request<Folder>('/folders', {
       method: 'POST',
@@ -358,6 +359,10 @@ export const api = {
       body: JSON.stringify(update),
     }),
   signOutUser: (id: number) => request<void>(`/admin/users/${id}/sign-out`, { method: 'POST' }),
+  resetUserPassword: (id: number, password: string) => request<void>(`/admin/users/${id}/password`, {
+    method: 'POST',
+    body: JSON.stringify({ password }),
+  }),
   /** One page of pending requests, oldest first, after the `after` cursor, with the total pending count. */
   getFeedRequests: (signal?: AbortSignal, after?: string) =>
     request<FeedRequestPage>(after ? `/admin/feed-requests?after=${encodeURIComponent(after)}` : '/admin/feed-requests', { signal }),

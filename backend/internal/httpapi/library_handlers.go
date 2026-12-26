@@ -167,6 +167,21 @@ func (h *Handler) createFeed(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, feed)
 }
 
+func (h *Handler) deleteFeed(w http.ResponseWriter, r *http.Request) {
+	feedID, ok := optionalID(chi.URLParam(r, "id"))
+	if !ok || feedID == nil {
+		writeError(w, http.StatusBadRequest, "feed.id_invalid", "The feed ID is invalid.")
+		return
+	}
+	user, _ := currentUser(r)
+	if err := h.store.DeleteFeedForUser(r.Context(), user.ID, *feedID); err != nil {
+		writeStoreError(w, err, []storeError{{store.ErrNotFound, errFeedNotFound}},
+			apiError{http.StatusInternalServerError, "feed.delete_failed", "The subscription could not be removed."})
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) updateFeed(w http.ResponseWriter, r *http.Request) {
 	feedID, ok := optionalID(chi.URLParam(r, "id"))
 	if !ok || feedID == nil {

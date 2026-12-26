@@ -187,6 +187,32 @@ func (s *Store) DeleteFolderForUser(ctx context.Context, userID, folderID int64,
 	return tx.Commit(ctx)
 }
 
+// DeleteFeedForUser ends one subscription and removes the user's reading state and
+// likes of its articles. The shared source stays for other subscribers; without any,
+// the maintenance job deletes it after its grace period.
+func (s *Store) DeleteFeedForUser(ctx context.Context, userID, feedID int64) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var sourceID int64
+	err = tx.QueryRow(ctx, `DELETE FROM user_feeds WHERE id=$1 AND user_id=$2 RETURNING feed_source_id`, feedID, userID).Scan(&sourceID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM user_article_states state USING articles a WHERE state.user_id=$1 AND state.article_id=a.id AND a.feed_source_id=$2`, userID, sourceID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM article_likes l USING articles a WHERE l.user_id=$1 AND l.article_id=a.id AND a.feed_source_id=$2`, userID, sourceID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 func (s *Store) ListFeedsForUser(ctx context.Context, userID int64) ([]Feed, error) {
 	rows, err := s.pool.Query(ctx, `
 		WITH subs AS NOT MATERIALIZED (
