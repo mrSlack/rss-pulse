@@ -2,7 +2,7 @@
 
 Scope: full read-through of the backend (`backend/`), frontend (`frontend/`),
 Compose/Docker/Nginx configuration, scripts, tests, and project documentation
-at commit `713df34`. This is a planning document only: no application code was
+at commit `aa7de28`. This is a planning document only: no application code was
 changed. It complements, and does not repeat, the targeted
 [reliability review](2026-10-25-reliability-review.md) and the
 [architecture reference](PROJECT.md).

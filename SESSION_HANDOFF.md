@@ -13,7 +13,7 @@
 
 # Session handoff — 2026-11-29 (likes and Latest view)
 
-- **State:** branch `feature/likes-latest` (18 commits on `master` e6b7101), not merged, not pushed. Spec `docs/superpowers/specs/2026-11-28-likes-and-latest-design.md`, plan `docs/superpowers/plans/2026-11-28-likes-and-latest.md`; user docs in `docs/PROJECT.md` and READMEs.
+- **State:** branch `feature/likes-latest` (18 commits on `master` 4cbceee), not merged, not pushed. Spec `docs/superpowers/specs/2026-11-28-likes-and-latest-design.md`, plan `docs/superpowers/plans/2026-11-28-likes-and-latest.md`; user docs in `docs/PROJECT.md` and READMEs.
 - **Changes:** shared likes (`article_likes`, trigger-maintained `articles.like_count`), Latest filter (`filter=latest`: unread, last 7 days on `published_at` and `created_at`, ordered by stored `rank_key = ln(likes+1) + ln(4/3)·days(LEAST(published_at, created_at))`, rank cursor kind), PATCH `isLiked`, like button in card and reader, sidebar entry, en/de/ru. Likes are removed with deleted folders' sources and with articles (retention), and do not protect articles.
 - **Verified (final tree, checklist at cc6e854, docs-only after):** gofmt/vet/tidy clean, `REQUIRE_INTEGRATION=1 go test ./...` ok; lint, typecheck, 130 unit tests, build; Playwright 28/28 (2 baselines updated: Latest entry, heart outlines). Query plans and 021 timing measured on the seeded 500k-article dataset (see `docs/PROJECT.md` "Performance notes").
 - **Deploy:** migration 021 holds the `articles` lock ~8 s on a 500k-article DB (trigram GIN updates for the ~8.7k backfilled window rows; scales with the window, not the table) — startup delay within the deploy wait.
@@ -82,9 +82,9 @@
 # Session handoff — 2026-10-26 (feed article quarantine)
 
 - **Done:** Added stop-word article quarantine with complete feed payloads, reversible Administrator decisions, and promotion to the shared source article table at the original publication time. Visibility remains limited to users subscribed to that source. Added moderation API/UI, translations, migration history, and an admin Playwright screenshot.
-- **Verified:** Merged into `master` through `726ff3d`. Go suite passed; frontend unit tests 41/41; production build passed; isolated E2E suite 14/14 serially; `git diff --check` passed. Admin screenshot is `frontend/test/e2e/admin-workspace.spec.ts-snapshots/blocked-article-moderation-linux.png`.
+- **Verified:** Merged into `master` through `495ba89`. Go suite passed; frontend unit tests 41/41; production build passed; isolated E2E suite 14/14 serially; `git diff --check` passed. Admin screenshot is `frontend/test/e2e/admin-workspace.spec.ts-snapshots/blocked-article-moderation-linux.png`.
 - **Decision:** Rejected items remain available for later approval. Historical log rows without retained content/publication time remain visible but non-moderatable; the migration does not invent dates for them.
-- **Remaining / environment:** Running application containers were not rebuilt/restarted after merge. Migrations `009_feed_article_quarantine.sql` and `010_quarantine_eligibility.sql` apply when the API starts. Feature worktree is preserved at `/tmp/rss-pulse-feed-quarantine` on `codex/feed-article-quarantine`; its last feature commit is `13951a8`, while the merged `master` also has the build fix `726ff3d`.
+- **Remaining / environment:** Running application containers were not rebuilt/restarted after merge. Migrations `009_feed_article_quarantine.sql` and `010_quarantine_eligibility.sql` apply when the API starts. Feature worktree is preserved at `/tmp/rss-pulse-feed-quarantine` on `codex/feed-article-quarantine`; its last feature commit is `9786bcc`, while the merged `master` also has the build fix `495ba89`.
 - **References:** `docs/PROJECT.md`, `docs/superpowers/specs/2026-10-26-feed-article-quarantine-design.md`, `docs/superpowers/plans/2026-10-26-feed-article-quarantine.md`, final review report in `/tmp/rss-pulse-feed-quarantine/.superpowers/sdd/2026-10-26-feed-article-quarantine/final-fix-report.md`.
 
 ---

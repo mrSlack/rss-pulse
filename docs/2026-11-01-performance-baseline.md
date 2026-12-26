@@ -302,7 +302,7 @@ migration 016 inside the startup transaction) with `articles.search_key` (words 
 `ǂ`, LZ4-compressed, filled and indexed after start by `store.ArticleSearchUpgrade`; see
 `docs/PROJECT.md`, "Performance notes").
 
-- **Before:** `pulse_before`, seeded by the base commit `4cfc3ab` (all migrations up to `017_`):
+- **Before:** `pulse_before`, seeded by the base commit `1c32b5f` (all migrations up to `017_`):
   articles 696 MB, `articles_search_text_trgm_idx` 521 MB. Seeding took 4 min 34 s.
 - **After:** `pulse_after`, seeded by this change (same random dataset): articles 762 MB,
   `articles_search_key_trgm_idx` 472 MB, 1,729 MB with all indexes and TOAST. Seeding took 2 min 50 s,
@@ -398,7 +398,7 @@ docker run -d --name pulse-r2a-db --network pulse-r2a-net --tmpfs /var/lib/postg
   -e POSTGRES_USER=pulse -e POSTGRES_PASSWORD=test-only -e POSTGRES_DB=pulse_test postgres:18.6-alpine3.24
 docker exec pulse-r2a-db psql -U pulse -d pulse_test -c "CREATE DATABASE pulse_before" -c "CREATE DATABASE pulse_after" -c "CREATE DATABASE pulse_old"
 
-# from backend/ of a checkout of 4cfc3ab ("before"), of 4612291 ("old"), and of this change ("after")
+# from backend/ of a checkout of 1c32b5f ("before"), of 4612291 ("old"), and of this change ("after")
 go run ./cmd/seed -confirm-destroy-data -dsn 'postgres://pulse:test-only@pulse-r2a-db:5432/pulse_before?sslmode=disable'
 go run ./cmd/seed -confirm-destroy-data -dsn 'postgres://pulse:test-only@pulse-r2a-db:5432/pulse_old?sslmode=disable'
 go run ./cmd/seed -confirm-destroy-data -dsn 'postgres://pulse:test-only@pulse-r2a-db:5432/pulse_after?sslmode=disable'
