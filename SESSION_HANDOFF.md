@@ -1,3 +1,16 @@
+# Session handoff — 2026-12-26 (audit fixes and new features)
+
+- **State:** five stacked branches on `master` cc6dd30, not pushed, not merged; each contains the previous one: `fix/audit-hardening` → `feature/account-and-feed-gaps` → `feature/reading-and-rules` → `feature/podcasts-and-reader-api` → `feature/image-proxy-and-digest` (tip, has everything). Migrations 022–027. Details in the commit messages and `docs/PROJECT.md`.
+- **Changes:** Go 1.27.5 and dependency updates, parser namespace fixes, per-client sign-in limits behind a host proxy, password-change limits, hardened production containers; unsubscribe, administrator password reset, feed request preview, paged blocked log; personal rules, backoff for failing feeds, formatted article text; podcast player, Google Reader API with app passwords; image proxy (`IMAGE_PROXY`, default on), e-mail digest (`SMTP_*`, `PUBLIC_URL`, default off).
+- **Verified (tip):** gofmt/vet/tidy clean, `REQUIRE_INTEGRATION=1 go test ./...` ok; lint, typecheck, 148 unit tests, build; Playwright 28/28 (real API stack); compose configs, shellcheck, govulncheck, npm audit clean. Production images behind the real Nginx: reader-app request sequence, image proxy (public PNG served, internal host and SVG refused), audio playback under the CSP.
+- **Not verified:** delivery through a real mail server (only an in-process SMTP server; STARTTLS and authentication were not exercised against a real one); a real reader app such as Reeder or NetNewsWire; an upgrade of a populated production database.
+- **API change:** `GET /api/admin/blocked-articles` returns `{articles,nextCursor}` instead of an array; articles have `images` and `enclosure`.
+- **Decisions:** proxy on by default (supersedes Q4 of the roadmap) and SVG refused, because it would run from Pulse's origin; folder deletion not offered to reader apps, because it would delete or move feeds; push notifications left out (see non-goals in `docs/PROJECT.md`); lists still carry full summaries, because offline reading needs them.
+- **Open:** the API still connects to PostgreSQL as the superuser of the image; a restricted role affects existing databases and backups. 21 commits already in `origin/master` (0084f82…cc6dd30) have another committer name, and merge 854744e another author; changing that means rewriting `master` — owner's decision.
+- **Next:** owner review, merge, then `scripts/update-production.sh`; set `SMTP_*` in `.env.production` for the digest.
+
+---
+
 # Session handoff — 2026-11-29 (likes and Latest view)
 
 - **State:** branch `feature/likes-latest` (18 commits on `master` e6b7101), not merged, not pushed. Spec `docs/superpowers/specs/2026-11-28-likes-and-latest-design.md`, plan `docs/superpowers/plans/2026-11-28-likes-and-latest.md`; user docs in `docs/PROJECT.md` and READMEs.
