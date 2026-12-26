@@ -4479,7 +4479,8 @@
           "isRead",
           "isSaved",
           "likeCount",
-          "isLiked"
+          "isLiked",
+          "enclosure"
         ],
         "properties": {
           "id": {
@@ -4522,6 +4523,29 @@
           },
           "isLiked": {
             "type": "boolean"
+          },
+          "enclosure": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Attached audio or video file, such as a podcast episode.",
+            "required": [
+              "url",
+              "type"
+            ],
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "type": {
+                "type": "string",
+                "examples": [
+                  "audio/mpeg"
+                ]
+              }
+            }
           }
         }
       },

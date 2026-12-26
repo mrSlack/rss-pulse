@@ -51,6 +51,8 @@ export type Article = {
   isSaved: boolean;
   likeCount: number;
   isLiked: boolean;
+  /** Attached audio or video; missing from responses stored offline by an older version. */
+  enclosure?: { url: string; type: string } | null;
 };
 
 export type ArticlePage = {

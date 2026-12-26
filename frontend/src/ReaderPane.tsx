@@ -33,6 +33,13 @@ export function ReaderPane({ article, locale, onClose, onToggleRead, onToggleSav
             <h2>{article.title}</h2>
             <div className="reading-byline"><span className="byline-avatar">{initials(article.feedTitle)}</span><span><strong>{article.feedTitle}</strong><small>{t('article.feedSource')}</small></span><span className="byline-dot">·</span><span className="reading-time">{dateLabel(article.publishedAt, locale)}</span></div>
             {images.length > 0 && <div className="reading-images" role="group" aria-label={t('article.images')}>{images.map((image) => <img key={image.src} src={image.src} alt={image.alt || article.title} loading="lazy" referrerPolicy="no-referrer" />)}</div>}
+            {article.enclosure && <div className="reading-media">
+              {/* Nothing is requested from the publisher's server before the reader presses play. */}
+              {article.enclosure.type.startsWith('video/')
+                ? <video controls preload="none" src={article.enclosure.url} aria-label={t('article.video', { title: article.title })} />
+                : <audio controls preload="none" src={article.enclosure.url} aria-label={t('article.audio', { title: article.title })} />}
+              <a href={article.enclosure.url} target="_blank" rel="noreferrer">{t('article.openMedia')}</a>
+            </div>}
             <div className="reading-divider" />
             <div className="reading-lead">{text || <p>{t('article.fullVersionFallback')}</p>}</div>
             <div className="source-note"><Icon name="sparkle" size={17} /><span>{t('article.sourceNote')}</span></div>

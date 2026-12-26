@@ -25,15 +25,17 @@ A subscribed source is due when no attempt happened within its effective interva
 
 ```
 last_attempt = GREATEST(last_checked_at, last_success_at)   -- NULLs ignored
-due          = last_attempt IS NULL OR last_attempt + effective <= NOW()
+wait         = effective                                     -- up to one failure in a row
+             = GREATEST(effective, LEAST(effective * 2^(failure_count - 1), 1 day))   -- more
+due          = last_attempt IS NULL OR last_attempt + wait <= NOW()
 ```
 
 This is equivalent to the two separate rules:
 
 - **Success rule:** `last_success_at IS NULL OR NOW() >= last_success_at + effective`.
-- **Failure backoff:** if the last attempt failed (`last_checked_at > COALESCE(last_success_at, '-infinity')`), the source is not retried before `last_checked_at + effective`.
+- **Failure backoff:** if the last attempt failed (`last_checked_at > COALESCE(last_success_at, '-infinity')`), the source is not retried before `last_checked_at + wait`. The wait doubles with each further failure in a row, up to one day; a success resets `failure_count` (migration `023_feed_health.sql`).
 
-A successful refresh (and a `304 Not Modified`) sets `last_checked_at` and `last_success_at` to the same timestamp; a failed refresh sets only `last_checked_at`. Therefore `last_checked_at` is the last attempt whenever it is set, and the backoff interval equals the effective interval, so a failing feed is contacted at most once per effective interval instead of every minute. A source that was never checked is due immediately.
+A successful refresh (and a `304 Not Modified`) sets `last_checked_at` and `last_success_at` to the same timestamp; a failed refresh sets only `last_checked_at`. Therefore `last_checked_at` is the last attempt whenever it is set, so a failing feed is contacted at most once per effective interval, and less often the longer it fails, instead of every minute. Manual refresh ignores the growing wait and uses the TTL only. A source that was never checked is due immediately.
 
 ### Claims
 
@@ -48,7 +50,7 @@ In both cases the interval is measured from the last attempt (`GREATEST(last_che
 
 ## SQL
 
-Both queries derive the policy from `system_settings` and the subscriber set:
+Both queries derive the policy from `system_settings` and the subscriber set (shown without the later failure backoff; the current SQL is in `backend/internal/store/source_refresh.go`):
 
 ```sql
 WITH settings AS (

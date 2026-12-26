@@ -20,11 +20,12 @@ type ingestArticle struct {
 	summary   string
 	published time.Time
 	searchKey string
+	enclosure feeds.Enclosure
 }
 
 func (a ingestArticle) equal(b ingestArticle) bool {
 	return a.id == b.id && a.guid == b.guid && a.title == b.title && a.url == b.url && a.summary == b.summary &&
-		a.published.Equal(b.published) && a.searchKey == b.searchKey
+		a.published.Equal(b.published) && a.searchKey == b.searchKey && a.enclosure == b.enclosure
 }
 
 // upsertSourceItems stores a refresh's items in feed order. For each item:
@@ -63,7 +64,7 @@ func upsertSourceItems(ctx context.Context, tx pgx.Tx, sourceID int64, items []f
 		// pgx sends timestamptz values with microsecond precision, truncating the rest.
 		published := item.PublishedAt.Truncate(time.Microsecond)
 		next := ingestArticle{guid: item.GUID, title: item.Title, url: item.URL, summary: item.Summary,
-			published: published, searchKey: ArticleSearchKey(item.Title, item.Summary)}
+			published: published, searchKey: ArticleSearchKey(item.Title, item.Summary), enclosure: item.Enclosure}
 
 		target := byGUID[item.GUID]
 		if target == nil {
@@ -73,8 +74,8 @@ func upsertSourceItems(ctx context.Context, tx pgx.Tx, sourceID int64, items []f
 			article := next
 			known = append(known, &article)
 			byGUID[article.guid] = &article
-			batch.Queue(`INSERT INTO articles (feed_source_id, guid, title, url, summary, published_at, search_key)
-				VALUES ($1, $2, $3, $4, $5, $6, $7)`, sourceID, article.guid, article.title, article.url, article.summary, article.published, article.searchKey)
+			batch.Queue(`INSERT INTO articles (feed_source_id, guid, title, url, summary, published_at, search_key, enclosure_url, enclosure_type)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, sourceID, article.guid, article.title, article.url, article.summary, article.published, article.searchKey, article.enclosure.URL, article.enclosure.Type)
 			inserted = append(inserted, &article)
 			continue
 		}
@@ -87,11 +88,11 @@ func upsertSourceItems(ctx context.Context, tx pgx.Tx, sourceID int64, items []f
 		}
 		previousGUID := target.guid
 		if target.id != 0 {
-			batch.Queue(`UPDATE articles SET guid=$2, title=$3, url=$4, summary=$5, published_at=$6, search_key=$7 WHERE id=$1`,
-				target.id, next.guid, next.title, next.url, next.summary, next.published, next.searchKey)
+			batch.Queue(`UPDATE articles SET guid=$2, title=$3, url=$4, summary=$5, published_at=$6, search_key=$7, enclosure_url=$8, enclosure_type=$9 WHERE id=$1`,
+				target.id, next.guid, next.title, next.url, next.summary, next.published, next.searchKey, next.enclosure.URL, next.enclosure.Type)
 		} else {
-			batch.Queue(`UPDATE articles SET guid=$3, title=$4, url=$5, summary=$6, published_at=$7, search_key=$8 WHERE feed_source_id=$1 AND guid=$2`,
-				sourceID, previousGUID, next.guid, next.title, next.url, next.summary, next.published, next.searchKey)
+			batch.Queue(`UPDATE articles SET guid=$3, title=$4, url=$5, summary=$6, published_at=$7, search_key=$8, enclosure_url=$9, enclosure_type=$10 WHERE feed_source_id=$1 AND guid=$2`,
+				sourceID, previousGUID, next.guid, next.title, next.url, next.summary, next.published, next.searchKey, next.enclosure.URL, next.enclosure.Type)
 		}
 		*target = next
 		if previousGUID != next.guid {
@@ -129,7 +130,7 @@ func loadIngestCandidates(ctx context.Context, tx pgx.Tx, sourceID int64, items 
 	for i, item := range items {
 		guids[i], titles[i], urls[i], summaries[i], published[i] = item.GUID, item.Title, item.URL, item.Summary, item.PublishedAt
 	}
-	rows, err := tx.Query(ctx, `SELECT a.id, a.guid, a.title, a.url, a.summary, a.published_at, COALESCE(a.search_key, '')
+	rows, err := tx.Query(ctx, `SELECT a.id, a.guid, a.title, a.url, a.summary, a.published_at, COALESCE(a.search_key, ''), a.enclosure_url, a.enclosure_type
 		FROM articles a
 		WHERE a.feed_source_id = $1 AND a.id IN (
 			SELECT id FROM articles WHERE feed_source_id = $1 AND guid = ANY($2::text[])
@@ -150,7 +151,7 @@ func loadIngestCandidates(ctx context.Context, tx pgx.Tx, sourceID int64, items 
 	result := make([]*ingestArticle, 0)
 	for rows.Next() {
 		var article ingestArticle
-		if err := rows.Scan(&article.id, &article.guid, &article.title, &article.url, &article.summary, &article.published, &article.searchKey); err != nil {
+		if err := rows.Scan(&article.id, &article.guid, &article.title, &article.url, &article.summary, &article.published, &article.searchKey, &article.enclosure.URL, &article.enclosure.Type); err != nil {
 			return nil, err
 		}
 		result = append(result, &article)

@@ -6,7 +6,9 @@ import (
 	"errors"
 	"html"
 	"io"
+	"mime"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -23,6 +25,13 @@ type Item struct {
 	Summary        string
 	PublishedAt    time.Time
 	HasPublishedAt bool
+	Enclosure      Enclosure
+}
+
+// Enclosure is the audio or video file attached to an item; URL is empty when there is none.
+type Enclosure struct {
+	URL  string
+	Type string
 }
 
 type Document struct {
@@ -59,6 +68,7 @@ type rssItem struct {
 	Published      []element `xml:"pubDate"`
 	Updated        []element `xml:"updated"`
 	DCDate         string    `xml:"http://purl.org/dc/elements/1.1/ date"`
+	Enclosures     []element `xml:"enclosure"`
 }
 
 type atomEntry struct {
@@ -81,6 +91,8 @@ type element struct {
 	Text    string `xml:",chardata"`
 	Href    string `xml:"href,attr"`
 	Rel     string `xml:"rel,attr"`
+	URL     string `xml:"url,attr"`
+	Type    string `xml:"type,attr"`
 }
 
 // ownText returns the first non-empty text among the elements in the parent's own
@@ -114,6 +126,38 @@ func alternateHref(links []element) string {
 // rssLink returns the text of the RSS link element, or an Atom alternate link.
 func rssLink(parent xml.Name, links []element) string {
 	return firstNonEmpty(ownText(parent, links), alternateHref(links))
+}
+
+// mediaExtensions types enclosures whose feed omits the type or sends a generic one.
+var mediaExtensions = map[string]string{
+	".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg", ".oga": "audio/ogg",
+	".opus": "audio/ogg", ".wav": "audio/wav", ".flac": "audio/flac", ".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm",
+}
+
+// mediaEnclosure returns the first audio or video file among RSS enclosures or Atom
+// links with rel="enclosure".
+func mediaEnclosure(candidates []element, base *url.URL) Enclosure {
+	for _, candidate := range candidates {
+		raw := candidate.URL
+		if candidate.XMLName.Local == "link" {
+			if candidate.Rel != "enclosure" {
+				continue
+			}
+			raw = candidate.Href
+		}
+		address, err := url.Parse(resolve(base, strings.TrimSpace(raw)))
+		if err != nil || (address.Scheme != "http" && address.Scheme != "https") || address.Host == "" || address.User != nil || len(address.String()) > 4000 {
+			continue
+		}
+		mediaType, _, err := mime.ParseMediaType(candidate.Type)
+		if err != nil || (!strings.HasPrefix(mediaType, "audio/") && !strings.HasPrefix(mediaType, "video/")) {
+			mediaType = mediaExtensions[strings.ToLower(path.Ext(address.Path))]
+		}
+		if mediaType != "" {
+			return Enclosure{URL: address.String(), Type: limitRunes(mediaType, 100)}
+		}
+	}
+	return Enclosure{}
 }
 
 // ownContent is ownText for Atom text constructs. Extensions such as <media:content>
@@ -231,7 +275,7 @@ func Parse(data []byte, base *url.URL) (Document, error) {
 				ownText(name, item.Title),
 				rssLink(name, item.Links),
 				firstNonEmpty(item.ContentEncoded, ownText(name, item.Description)),
-				firstNonEmpty(ownText(name, item.Published), ownText(name, item.Updated), item.DCDate), base)
+				firstNonEmpty(ownText(name, item.Published), ownText(name, item.Updated), item.DCDate), item.Enclosures, base)
 		}
 	case "feed":
 		if feedTitle == "" {
@@ -241,7 +285,7 @@ func Parse(data []byte, base *url.URL) (Document, error) {
 			name := entry.XMLName
 			document.Items = appendItem(document.Items, ownText(name, entry.ID), ownText(name, entry.Title), alternateHref(entry.Links),
 				firstNonEmpty(ownContent(name, entry.Summary), ownContent(name, entry.Content)),
-				firstNonEmpty(ownText(name, entry.Published), ownText(name, entry.Updated)), base)
+				firstNonEmpty(ownText(name, entry.Published), ownText(name, entry.Updated)), entry.Links, base)
 		}
 	default:
 		return Document{}, errors.New("the source does not contain an RSS or Atom feed")
@@ -252,7 +296,7 @@ func Parse(data []byte, base *url.URL) (Document, error) {
 	return document, nil
 }
 
-func appendItem(items []Item, guid, title, itemURL, summary, published string, base *url.URL) []Item {
+func appendItem(items []Item, guid, title, itemURL, summary, published string, enclosures []element, base *url.URL) []Item {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return items
@@ -282,6 +326,7 @@ func appendItem(items []Item, guid, title, itemURL, summary, published string, b
 		Summary:        limitRunes(strings.TrimSpace(summary), 20000),
 		PublishedAt:    publishedAt,
 		HasPublishedAt: hasPublishedAt,
+		Enclosure:      mediaEnclosure(enclosures, base),
 	})
 }
 

@@ -25,6 +25,7 @@ const iconShapes: Record<string, ReactNode> = {
   logout: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></>,
   edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4 11.5-11.5Z" /></>,
   chevron: <path d="m7 10 5 5 5-5" />,
+  play: <path d="M8 5.5v13l10.5-6.5L8 5.5Z" />,
   filter: <path d="M4 5h16l-6.5 7.5V19l-3 1.5v-8L4 5Z" />,
   alert: <><path d="M12 4 2.8 19.5h18.4L12 4Z" /><path d="M12 10v4.5M12 17h.01" /></>,
   keyboard: <><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" /></>,

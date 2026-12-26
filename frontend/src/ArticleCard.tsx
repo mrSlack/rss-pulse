@@ -53,6 +53,7 @@ export function ArticleCard({ article, selected, locale, folderName, onChoose, o
         <div className="article-card-footer">
           <span className="article-topic">{folderName || t('reader.inbox')}</span>
           <span className="read-time">{t('reader.readTime', { count: Math.max(1, Math.ceil(summary.split(/\s+/).length / 220)) })}</span>
+          {article.enclosure && <span className="article-media-tag"><Icon name="play" size={12} />{article.enclosure.type.startsWith('video/') ? t('article.videoTag') : t('article.audioTag')}</span>}
           <LikeButton article={article} onToggle={onToggleLiked} />
         </div>
       </div>

@@ -94,6 +94,13 @@ type Article struct {
 	LikeCount   int       `json:"likeCount"`
 	IsLiked     bool      `json:"isLiked"`
 	RankKey     float64   `json:"-"`
+	// Enclosure is the attached audio or video file, if any.
+	Enclosure *Enclosure `json:"enclosure"`
+}
+
+type Enclosure struct {
+	URL  string `json:"url"`
+	Type string `json:"type"`
 }
 
 type FeedTarget struct {

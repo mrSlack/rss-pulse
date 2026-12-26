@@ -384,7 +384,7 @@ func (s *Store) ListArticlesForUser(ctx context.Context, userID int64, filter st
 	}
 	rows, err := s.pool.Query(ctx, `SELECT a.id, uf.id, COALESCE(uf.title_override, fs.title), fs.url, a.title, a.url, a.summary, a.published_at,
 		COALESCE(state.is_read, FALSE), COALESCE(state.is_saved, FALSE),
-		a.like_count, l.user_id IS NOT NULL, COALESCE(a.rank_key, 0)
+		a.like_count, l.user_id IS NOT NULL, COALESCE(a.rank_key, 0), CASE WHEN a.enclosure_url <> '' THEN jsonb_build_object('url', a.enclosure_url, 'type', a.enclosure_type) END
 		FROM articles a JOIN user_feeds uf ON uf.feed_source_id = a.feed_source_id
 		JOIN feed_sources fs ON fs.id = a.feed_source_id
 		LEFT JOIN user_article_states state ON state.user_id = uf.user_id AND state.article_id = a.id
@@ -398,7 +398,7 @@ func (s *Store) ListArticlesForUser(ctx context.Context, userID int64, filter st
 	result := make([]Article, 0)
 	for rows.Next() {
 		var article Article
-		if err := rows.Scan(&article.ID, &article.FeedID, &article.FeedTitle, &article.FeedURL, &article.Title, &article.URL, &article.Summary, &article.PublishedAt, &article.IsRead, &article.IsSaved, &article.LikeCount, &article.IsLiked, &article.RankKey); err != nil {
+		if err := rows.Scan(&article.ID, &article.FeedID, &article.FeedTitle, &article.FeedURL, &article.Title, &article.URL, &article.Summary, &article.PublishedAt, &article.IsRead, &article.IsSaved, &article.LikeCount, &article.IsLiked, &article.RankKey, &article.Enclosure); err != nil {
 			return nil, err
 		}
 		result = append(result, article)
@@ -472,13 +472,13 @@ func (s *Store) GetArticleForUser(ctx context.Context, userID, articleID int64) 
 	var article Article
 	err := s.pool.QueryRow(ctx, `SELECT a.id, uf.id, COALESCE(uf.title_override, fs.title), fs.url, a.title, a.url, a.summary, a.published_at,
 		COALESCE(state.is_read, FALSE), COALESCE(state.is_saved, FALSE),
-		a.like_count, l.user_id IS NOT NULL, COALESCE(a.rank_key, 0)
+		a.like_count, l.user_id IS NOT NULL, COALESCE(a.rank_key, 0), CASE WHEN a.enclosure_url <> '' THEN jsonb_build_object('url', a.enclosure_url, 'type', a.enclosure_type) END
 		FROM articles a JOIN user_feeds uf ON uf.feed_source_id = a.feed_source_id AND uf.user_id = $2
 		JOIN feed_sources fs ON fs.id = a.feed_source_id
 		LEFT JOIN user_article_states state ON state.user_id = $2 AND state.article_id = a.id
 		LEFT JOIN article_likes l ON l.user_id = $2 AND l.article_id = a.id
 		WHERE a.id = $1 LIMIT 1`, articleID, userID).
-		Scan(&article.ID, &article.FeedID, &article.FeedTitle, &article.FeedURL, &article.Title, &article.URL, &article.Summary, &article.PublishedAt, &article.IsRead, &article.IsSaved, &article.LikeCount, &article.IsLiked, &article.RankKey)
+		Scan(&article.ID, &article.FeedID, &article.FeedTitle, &article.FeedURL, &article.Title, &article.URL, &article.Summary, &article.PublishedAt, &article.IsRead, &article.IsSaved, &article.LikeCount, &article.IsLiked, &article.RankKey, &article.Enclosure)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Article{}, ErrNotFound
 	}

@@ -325,6 +325,11 @@ a { color: inherit; text-decoration: none; }
 .tree-feed-row:hover .feed-edit-button, .tree-feed-row:focus-within .feed-edit-button { opacity: 1; }
 .sidebar.mobile-open .folder-edit-button, .sidebar.mobile-open .tree-feed-row .feed-edit-button { opacity: .85; }
 .nav-item.library-all-row.active { box-shadow: inset 2px 0 var(--green); }
+.reading-media { display: grid; gap: 8px; margin-top: 22px; }
+.reading-media audio, .reading-media video { width: 100%; }
+.reading-media video { max-height: 60vh; background: #000; border-radius: 7px; }
+.reading-media a { justify-self: start; color: var(--green-dark); font-size: 12px; }
+.article-media-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
 .rule-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .rule-list { margin-top: 18px; }
 .feed-failing { display: inline-flex; flex: 0 0 auto; margin-inline: 6px; color: #b2622b; }

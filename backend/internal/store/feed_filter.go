@@ -209,13 +209,14 @@ func filterAndLogBlockedItems(ctx context.Context, tx pgx.Tx, sourceID int64, cu
 			quarantined++
 		}
 		batch.Queue(`INSERT INTO blocked_feed_articles
-			(feed_source_id,article_guid,article_title,article_url,feed_title,feed_url,added_by_user_id,matched_term,summary,published_at,moderation_eligible)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE)
+			(feed_source_id,article_guid,article_title,article_url,feed_title,feed_url,added_by_user_id,matched_term,summary,published_at,moderation_eligible,enclosure_url,enclosure_type)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE,$12,$13)
 			ON CONFLICT (feed_source_id,article_guid) DO UPDATE SET article_title=EXCLUDED.article_title,
 				article_url=EXCLUDED.article_url,feed_title=EXCLUDED.feed_title,feed_url=EXCLUDED.feed_url,
 				added_by_user_id=COALESCE(blocked_feed_articles.added_by_user_id,EXCLUDED.added_by_user_id),
-				matched_term=CASE WHEN EXCLUDED.matched_term<>'' THEN EXCLUDED.matched_term ELSE blocked_feed_articles.matched_term END,summary=EXCLUDED.summary,published_at=CASE WHEN $11 THEN EXCLUDED.published_at ELSE blocked_feed_articles.published_at END,last_blocked_at=NOW()`,
-			sourceID, item.GUID, item.Title, item.URL, feedTitle, feedURL, addedByUserID, matchedTerm, item.Summary, item.PublishedAt, item.HasPublishedAt)
+				matched_term=CASE WHEN EXCLUDED.matched_term<>'' THEN EXCLUDED.matched_term ELSE blocked_feed_articles.matched_term END,summary=EXCLUDED.summary,published_at=CASE WHEN $11 THEN EXCLUDED.published_at ELSE blocked_feed_articles.published_at END,
+				enclosure_url=EXCLUDED.enclosure_url,enclosure_type=EXCLUDED.enclosure_type,last_blocked_at=NOW()`,
+			sourceID, item.GUID, item.Title, item.URL, feedTitle, feedURL, addedByUserID, matchedTerm, item.Summary, item.PublishedAt, item.HasPublishedAt, item.Enclosure.URL, item.Enclosure.Type)
 		if status == "allowed" {
 			allowed = append(allowed, item)
 		}
@@ -293,7 +294,7 @@ func (s *Store) ModerateBlockedFeedArticle(ctx context.Context, id int64, allow 
 	var published *time.Time
 	var status string
 	var eligible bool
-	err = tx.QueryRow(ctx, `SELECT article_guid,article_title,article_url,summary,published_at,status,moderation_eligible FROM blocked_feed_articles WHERE id=$1 FOR UPDATE`, id).Scan(&item.GUID, &item.Title, &item.URL, &summary, &published, &status, &eligible)
+	err = tx.QueryRow(ctx, `SELECT article_guid,article_title,article_url,summary,published_at,status,moderation_eligible,enclosure_url,enclosure_type FROM blocked_feed_articles WHERE id=$1 FOR UPDATE`, id).Scan(&item.GUID, &item.Title, &item.URL, &summary, &published, &status, &eligible, &item.Enclosure.URL, &item.Enclosure.Type)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
