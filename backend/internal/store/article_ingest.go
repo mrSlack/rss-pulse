@@ -78,7 +78,7 @@ func upsertSourceItems(ctx context.Context, tx pgx.Tx, sourceID int64, items []f
 			inserted++
 			continue
 		}
-		if !item.HasPublishedAt {
+		if !item.HasPublishedAt && !target.published.After(time.Now().Add(feeds.MaxFutureDate)) {
 			next.published = target.published
 		}
 		next.id = target.id

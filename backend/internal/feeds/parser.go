@@ -13,6 +13,9 @@ import (
 	"golang.org/x/text/encoding/htmlindex"
 )
 
+// MaxFutureDate is how far ahead of the server clock a publication date may be.
+const MaxFutureDate = 15 * time.Minute
+
 type Item struct {
 	GUID           string
 	Title          string
@@ -30,53 +33,111 @@ type Document struct {
 
 type rawFeed struct {
 	XMLName  xml.Name
-	Title    string      `xml:"title"`
-	Links    []atomLink  `xml:"link"`
+	Title    []element   `xml:"title"`
+	Links    []element   `xml:"link"`
 	Channel  rssChannel  `xml:"channel"`
 	Entries  []atomEntry `xml:"entry"`
 	RDFItems []rssItem   `xml:"item"`
 }
 
 type rssChannel struct {
-	Title string    `xml:"title"`
-	Link  string    `xml:"link"`
-	Items []rssItem `xml:"item"`
+	XMLName xml.Name
+	Title   []element `xml:"title"`
+	Links   []element `xml:"link"`
+	Items   []rssItem `xml:"item"`
 }
 
 type rssItem struct {
+	XMLName xml.Name
 	// About is the RSS 1.0 (RDF) item identifier, used as GUID fallback before the link.
-	About          string `xml:"http://www.w3.org/1999/02/22-rdf-syntax-ns# about,attr"`
-	GUID           string `xml:"guid"`
-	Title          string `xml:"title"`
-	Link           string `xml:"link"`
-	Description    string `xml:"description"`
-	ContentEncoded string `xml:"http://purl.org/rss/1.0/modules/content/ encoded"`
-	Published      string `xml:"pubDate"`
-	Updated        string `xml:"updated"`
-}
-
-type atomLink struct {
-	Href string `xml:"href,attr"`
-	Rel  string `xml:"rel,attr"`
+	About          string    `xml:"http://www.w3.org/1999/02/22-rdf-syntax-ns# about,attr"`
+	GUID           []element `xml:"guid"`
+	Title          []element `xml:"title"`
+	Links          []element `xml:"link"`
+	Description    []element `xml:"description"`
+	ContentEncoded string    `xml:"http://purl.org/rss/1.0/modules/content/ encoded"`
+	Published      []element `xml:"pubDate"`
+	Updated        []element `xml:"updated"`
+	DCDate         string    `xml:"http://purl.org/dc/elements/1.1/ date"`
 }
 
 type atomEntry struct {
-	ID        string     `xml:"id"`
-	Title     string     `xml:"title"`
-	Summary   atomText   `xml:"summary"`
-	Content   atomText   `xml:"content"`
-	Published string     `xml:"published"`
-	Updated   string     `xml:"updated"`
-	Links     []atomLink `xml:"link"`
+	XMLName   xml.Name
+	ID        []element  `xml:"id"`
+	Title     []element  `xml:"title"`
+	Summary   []atomText `xml:"summary"`
+	Content   []atomText `xml:"content"`
+	Published []element  `xml:"published"`
+	Updated   []element  `xml:"updated"`
+	Links     []element  `xml:"link"`
+}
+
+// element is a child element with its namespace. encoding/xml matches a field tag
+// without a namespace against every namespace, and a repeated element overwrites a
+// single field, so <media:title> or <atom:link> after the feed's own <title> or <link>
+// would replace it. Collecting all of them lets ownText pick the right one.
+type element struct {
+	XMLName xml.Name
+	Text    string `xml:",chardata"`
+	Href    string `xml:"href,attr"`
+	Rel     string `xml:"rel,attr"`
+}
+
+// ownText returns the first non-empty text among the elements in the parent's own
+// namespace or, when there is none, among the extension elements (such as media:title).
+func ownText(parent xml.Name, elements []element) string {
+	fallback := ""
+	for _, candidate := range elements {
+		if strings.TrimSpace(candidate.Text) == "" {
+			continue
+		}
+		if candidate.XMLName.Space == parent.Space {
+			return candidate.Text
+		}
+		if fallback == "" {
+			fallback = candidate.Text
+		}
+	}
+	return fallback
+}
+
+// alternateHref returns the target of the first Atom link to the page itself.
+func alternateHref(links []element) string {
+	for _, link := range links {
+		if link.Href != "" && (link.Rel == "alternate" || link.Rel == "") {
+			return link.Href
+		}
+	}
+	return ""
+}
+
+// rssLink returns the text of the RSS link element, or an Atom alternate link.
+func rssLink(parent xml.Name, links []element) string {
+	return firstNonEmpty(ownText(parent, links), alternateHref(links))
+}
+
+// ownContent is ownText for Atom text constructs. Extensions such as <media:content>
+// share the element name but carry no article text, so they are never used.
+func ownContent(parent xml.Name, texts []atomText) string {
+	for _, candidate := range texts {
+		if candidate.XMLName.Space != parent.Space {
+			continue
+		}
+		if text := candidate.String(); strings.TrimSpace(text) != "" {
+			return text
+		}
+	}
+	return ""
 }
 
 // atomText is an Atom text construct. type="text" and type="html" carry escaped
 // character data that is decoded once; type="xhtml" carries inline XHTML markup,
 // which is kept as markup.
 type atomText struct {
-	Type  string `xml:"type,attr"`
-	Text  string `xml:",chardata"`
-	Inner string `xml:",innerxml"`
+	XMLName xml.Name
+	Type    string `xml:"type,attr"`
+	Text    string `xml:",chardata"`
+	Inner   string `xml:",innerxml"`
 }
 
 func (t atomText) String() string {
@@ -91,6 +152,7 @@ func (t atomText) String() string {
 // namespace declarations and that encloses the entire value.
 func unwrapXHTMLDiv(inner string) string {
 	decoder := xml.NewDecoder(strings.NewReader(inner))
+	decoder.Entity = xml.HTMLEntity
 	token, err := decoder.Token()
 	if err != nil {
 		return inner
@@ -130,6 +192,8 @@ func unwrapXHTMLDiv(inner string) string {
 func Parse(data []byte, base *url.URL) (Document, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	decoder.Strict = true
+	// Many feeds use HTML entities such as &nbsp; without declaring them.
+	decoder.Entity = xml.HTMLEntity
 	decoder.CharsetReader = func(label string, input io.Reader) (io.Reader, error) {
 		encoding, err := htmlindex.Get(label)
 		if err != nil {
@@ -145,49 +209,39 @@ func Parse(data []byte, base *url.URL) (Document, error) {
 		return Document{}, errors.New("the RSS feed contains trailing or malformed data")
 	}
 
-	title := strings.TrimSpace(raw.Channel.Title)
-	if title == "" {
-		title = strings.TrimSpace(raw.Title)
-	}
-	siteLink := strings.TrimSpace(raw.Channel.Link)
-	if siteLink == "" {
-		for _, link := range raw.Links {
-			if link.Rel == "alternate" || link.Rel == "" {
-				siteLink = link.Href
-				break
-			}
-		}
-	}
+	channelTitle := strings.TrimSpace(ownText(raw.Channel.XMLName, raw.Channel.Title))
+	feedTitle := strings.TrimSpace(ownText(raw.XMLName, raw.Title))
+	title := firstNonEmpty(channelTitle, feedTitle)
+	siteLink := strings.TrimSpace(firstNonEmpty(rssLink(raw.Channel.XMLName, raw.Channel.Links), alternateHref(raw.Links)))
 	document := Document{Title: title, SiteURL: resolve(base, siteLink)}
 
 	switch strings.ToLower(raw.XMLName.Local) {
-	case "rss":
-		if strings.TrimSpace(raw.Channel.Title) == "" {
+	case "rss", "rdf":
+		if channelTitle == "" {
 			return Document{}, errors.New("the RSS feed is missing a channel title")
 		}
-		for _, rawItem := range raw.Channel.Items {
-			document.Items = appendItem(document.Items, rawItem.GUID, rawItem.Title, rawItem.Link, firstNonEmpty(rawItem.ContentEncoded, rawItem.Description), firstNonEmpty(rawItem.Published, rawItem.Updated), base)
+		items := raw.Channel.Items
+		if strings.EqualFold(raw.XMLName.Local, "rdf") {
+			items = raw.RDFItems
 		}
-	case "rdf":
-		if strings.TrimSpace(raw.Channel.Title) == "" {
-			return Document{}, errors.New("the RSS feed is missing a channel title")
-		}
-		for _, rawItem := range raw.RDFItems {
-			document.Items = appendItem(document.Items, firstNonEmpty(rawItem.GUID, rawItem.About), rawItem.Title, rawItem.Link, firstNonEmpty(rawItem.ContentEncoded, rawItem.Description), firstNonEmpty(rawItem.Published, rawItem.Updated), base)
+		for _, item := range items {
+			name := item.XMLName
+			document.Items = appendItem(document.Items,
+				firstNonEmpty(ownText(name, item.GUID), item.About),
+				ownText(name, item.Title),
+				rssLink(name, item.Links),
+				firstNonEmpty(item.ContentEncoded, ownText(name, item.Description)),
+				firstNonEmpty(ownText(name, item.Published), ownText(name, item.Updated), item.DCDate), base)
 		}
 	case "feed":
-		if strings.TrimSpace(raw.Title) == "" {
+		if feedTitle == "" {
 			return Document{}, errors.New("the Atom feed is missing a title")
 		}
-		for _, rawItem := range raw.Entries {
-			link := ""
-			for _, candidate := range rawItem.Links {
-				if candidate.Rel == "alternate" || candidate.Rel == "" {
-					link = candidate.Href
-					break
-				}
-			}
-			document.Items = appendItem(document.Items, rawItem.ID, rawItem.Title, link, firstNonEmpty(rawItem.Summary.String(), rawItem.Content.String()), firstNonEmpty(rawItem.Published, rawItem.Updated), base)
+		for _, entry := range raw.Entries {
+			name := entry.XMLName
+			document.Items = appendItem(document.Items, ownText(name, entry.ID), ownText(name, entry.Title), alternateHref(entry.Links),
+				firstNonEmpty(ownContent(name, entry.Summary), ownContent(name, entry.Content)),
+				firstNonEmpty(ownText(name, entry.Published), ownText(name, entry.Updated)), base)
 		}
 	default:
 		return Document{}, errors.New("the source does not contain an RSS or Atom feed")
@@ -212,8 +266,14 @@ func appendItem(items []Item, guid, title, itemURL, summary, published string, b
 		guid = title + "|" + strings.TrimSpace(published)
 	}
 	publishedAt, hasPublishedAt := parseDate(published)
+	// A date in the future would keep the article at the top of every list, so it
+	// counts as unknown; a feed with a slightly wrong clock is tolerated.
+	now := time.Now().UTC()
+	if publishedAt.After(now.Add(MaxFutureDate)) {
+		hasPublishedAt = false
+	}
 	if !hasPublishedAt {
-		publishedAt = time.Now().UTC()
+		publishedAt = now
 	}
 	return append(items, Item{
 		GUID:           limitRunes(guid, 1500),
