@@ -11,6 +11,11 @@ const filters: { id: Filter; icon: string }[] = [
   { id: 'saved', icon: 'bookmark' },
 ];
 
+/** A single failure is often temporary; the warning appears from the second one in a row. */
+function isFailing(feed: Feed): boolean {
+  return (feed.failureCount ?? 0) >= 2;
+}
+
 type Props = {
   user: SessionUser;
   feeds: Feed[];
@@ -36,6 +41,7 @@ type Props = {
   onAdmin: () => void;
   onEditProfile: () => void;
   onImportSubscriptions?: () => void;
+  onManageRules?: () => void;
   onShowShortcuts?: () => void;
   onSignOut: () => void;
   onCloseMobileNav: () => void;
@@ -66,6 +72,7 @@ export function LibrarySidebar({
   onAdmin,
   onEditProfile,
   onImportSubscriptions,
+  onManageRules,
   onShowShortcuts,
   onSignOut,
   onCloseMobileNav,
@@ -77,6 +84,7 @@ export function LibrarySidebar({
     return <div key={feed.id} className="feed-row tree-feed-row">
       <button className={`nav-item feed-item ${feedId === feed.id ? 'active' : ''}`} onClick={() => onSelectFeed(feed.id)} title={feed.title}>
         <span className="feed-name">{feed.title}</span>
+        {isFailing(feed) && <span className="feed-failing" role="img" aria-label={t('feedHealth.failing')} title={t('feedHealth.failing')}><Icon name="alert" size={13} /></span>}
         {feed.unreadCount > 0 && <span className="feed-unread">{feed.unreadCount}</span>}
       </button>
       <button className="feed-edit-button" type="button" onClick={() => onEditFeed(feed)} aria-label={t('feedModal.editFor', { title: feed.title })} title={t('actions.editFeed')}>
@@ -165,7 +173,7 @@ export function LibrarySidebar({
 
       <div className="sidebar-bottom">
         <div className="sync-indicator"><span className="sync-dot" /><span>{t('nav.localLibrary')}</span></div>
-        <ProfileMenu user={user} placement="sidebar" adminActive={adminView} onAdmin={onAdmin} onEditProfile={onEditProfile} onImportSubscriptions={onImportSubscriptions} onShowShortcuts={onShowShortcuts} onSignOut={onSignOut} />
+        <ProfileMenu user={user} placement="sidebar" adminActive={adminView} onAdmin={onAdmin} onEditProfile={onEditProfile} onImportSubscriptions={onImportSubscriptions} onManageRules={onManageRules} onShowShortcuts={onShowShortcuts} onSignOut={onSignOut} />
       </div>
     </aside>
     {mobileNavOpen && <button className="mobile-scrim" aria-label={t('nav.closeMenu')} onClick={onCloseMobileNav} />}

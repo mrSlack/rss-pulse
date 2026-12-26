@@ -75,6 +75,9 @@ type Feed struct {
 	UnreadCount   int        `json:"unreadCount"`
 	LastCheckedAt *time.Time `json:"lastCheckedAt"`
 	LastError     *string    `json:"lastError"`
+	LastSuccessAt *time.Time `json:"lastSuccessAt"`
+	// FailureCount is the number of consecutive failed refreshes.
+	FailureCount int `json:"failureCount"`
 }
 
 type Article struct {

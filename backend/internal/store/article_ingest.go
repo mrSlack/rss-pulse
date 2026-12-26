@@ -53,7 +53,7 @@ func upsertSourceItems(ctx context.Context, tx pgx.Tx, sourceID int64, items []f
 	if err != nil {
 		return 0, err
 	}
-	inserted := 0
+	var inserted []*ingestArticle
 	byGUID := make(map[string]*ingestArticle, len(known)+len(items))
 	for _, article := range known {
 		byGUID[article.guid] = article
@@ -75,7 +75,7 @@ func upsertSourceItems(ctx context.Context, tx pgx.Tx, sourceID int64, items []f
 			byGUID[article.guid] = &article
 			batch.Queue(`INSERT INTO articles (feed_source_id, guid, title, url, summary, published_at, search_key)
 				VALUES ($1, $2, $3, $4, $5, $6, $7)`, sourceID, article.guid, article.title, article.url, article.summary, article.published, article.searchKey)
-			inserted++
+			inserted = append(inserted, &article)
 			continue
 		}
 		if !item.HasPublishedAt && !target.published.After(time.Now().Add(feeds.MaxFutureDate)) {
@@ -112,7 +112,10 @@ func upsertSourceItems(ctx context.Context, tx pgx.Tx, sourceID int64, items []f
 	if err := results.Close(); err != nil {
 		return 0, err
 	}
-	return inserted, nil
+	if err := applyUserRules(ctx, tx, sourceID, inserted); err != nil {
+		return 0, err
+	}
+	return len(inserted), nil
 }
 
 // loadIngestCandidates locks and returns, ordered by id, the source's articles that share

@@ -22,23 +22,25 @@ func NormalizeStopWord(value string) (string, error) {
 
 // FindStopWordMatch returns the first configured word or phrase found in text.
 func FindStopWordMatch(text string, terms []string) string {
-	words := normalizeWords(text)
-	if words == "" {
-		return ""
-	}
-	// Normalized text and terms are words separated by single spaces, so a whole-word
-	// match is a substring match with a space on both sides. The spaces are ASCII, so a
-	// byte match in UTF-8 always starts and ends on rune boundaries.
-	padded := " " + words + " "
+	matches := StopWordMatcher(text)
 	for _, term := range terms {
-		if term == "" {
-			continue
-		}
-		if strings.Contains(padded, " "+term+" ") {
+		if matches(term) {
 			return term
 		}
 	}
 	return ""
+}
+
+// StopWordMatcher normalizes text once and returns a function reporting whether a
+// normalized word or phrase occurs in it.
+func StopWordMatcher(text string) func(term string) bool {
+	// Normalized text and terms are words separated by single spaces, so a whole-word
+	// match is a substring match with a space on both sides. The spaces are ASCII, so a
+	// byte match in UTF-8 always starts and ends on rune boundaries.
+	padded := " " + normalizeWords(text) + " "
+	return func(term string) bool {
+		return term != "" && strings.Contains(padded, " "+term+" ")
+	}
 }
 
 func normalizeWords(value string) string {

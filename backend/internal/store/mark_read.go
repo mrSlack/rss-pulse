@@ -61,6 +61,9 @@ func newArticleQuery(userID int64, filter ArticleFilter) *articleQuery {
 			q.conditions = append(q.conditions, "a.published_at >= date_trunc('day', NOW())")
 		}
 	}
+	if filter.Filter != "saved" {
+		q.conditions = append(q.conditions, "NOT COALESCE(state.is_hidden, FALSE)")
+	}
 	if filter.FeedID != nil {
 		q.conditions = append(q.conditions, "uf.id = "+q.add(*filter.FeedID))
 	}

@@ -33,7 +33,8 @@ const refreshSettingsSQL = `settings AS (
 // TTL. It needs refreshSettingsSQL.
 const duePolicySQL = `policy AS (
 	SELECT uf.feed_source_id AS source_id,
-		GREATEST(MIN(st.ttl_minutes), MIN(COALESCE(u.refresh_interval_minutes, st.global_minutes))) * INTERVAL '1 minute' AS effective
+		GREATEST(MIN(st.ttl_minutes), MIN(COALESCE(u.refresh_interval_minutes, st.global_minutes))) * INTERVAL '1 minute' AS effective,
+		TRUE AS backs_off
 	FROM user_feeds uf JOIN users u ON u.id=uf.user_id AND u.disabled_at IS NULL CROSS JOIN settings st
 	GROUP BY uf.feed_source_id
 )`
@@ -41,9 +42,12 @@ const duePolicySQL = `policy AS (
 // sourceDueSQL is true when no refresh attempt (successful or failed) happened
 // within the interval p.effective. A success sets last_checked_at and
 // last_success_at together and a failure sets only last_checked_at, so this
-// covers both the success interval and the failure backoff.
+// covers both. When p.backs_off is set, the interval doubles with every further
+// consecutive failure, up to a day (or the interval itself, if longer).
 const sourceDueSQL = `(GREATEST(fs.last_checked_at, fs.last_success_at) IS NULL
-	OR GREATEST(fs.last_checked_at, fs.last_success_at) + p.effective <= NOW())`
+	OR GREATEST(fs.last_checked_at, fs.last_success_at) + CASE WHEN p.backs_off AND fs.failure_count > 1
+		THEN GREATEST(p.effective, LEAST(p.effective * power(2, LEAST(fs.failure_count - 1, 10)), INTERVAL '1 day'))
+		ELSE p.effective END <= NOW())`
 
 // DueSources lists sources with at least one enabled subscriber that are due
 // for a scheduled refresh (subscriptions of disabled accounts are ignored): the
@@ -96,11 +100,13 @@ func (s *Store) ClaimSource(ctx context.Context, sourceID int64, userID *int64) 
 	// A scheduled claim (userID nil) needs a subscriber and uses the same
 	// effective interval as DueSources. A manual claim needs the requester's
 	// subscription and uses only the TTL, so "refresh now" can run before the
-	// scheduler interval; both measure from the last attempt.
+	// scheduler interval or while a failing source is backing off; both measure
+	// from the last attempt.
 	err = s.pool.QueryRow(ctx, `WITH `+refreshSettingsSQL+`, policy AS (
 			SELECT CASE WHEN $3::bigint IS NULL
 					THEN GREATEST(st.ttl_minutes, MIN(COALESCE(u.refresh_interval_minutes, st.global_minutes)))
 					ELSE st.ttl_minutes END * INTERVAL '1 minute' AS effective,
+				$3::bigint IS NULL AS backs_off,
 				BOOL_OR(uf.user_id = $3::bigint) AS requester_subscribed
 			FROM user_feeds uf JOIN users u ON u.id=uf.user_id AND u.disabled_at IS NULL CROSS JOIN settings st
 			WHERE uf.feed_source_id=$1
@@ -158,7 +164,7 @@ func (s *Store) CommitSourceRefresh(ctx context.Context, lease SourceLease, docu
 	if err != nil {
 		return RefreshCounts{}, err
 	}
-	command, err := tx.Exec(ctx, `UPDATE feed_sources SET title=$3,site_url=$4,last_checked_at=NOW(),last_success_at=NOW(),last_error=NULL,
+	command, err := tx.Exec(ctx, `UPDATE feed_sources SET title=$3,site_url=$4,last_checked_at=NOW(),last_success_at=NOW(),last_error=NULL,failure_count=0,
 		etag=NULLIF($5,''),last_modified=NULLIF($6,''),lease_token=NULL,lease_expires_at=NULL
 		WHERE id=$1 AND lease_token=$2 AND lease_expires_at>NOW()`, lease.ID, lease.Token, document.Title, document.SiteURL, lease.Validators.ETag, lease.Validators.LastModified)
 	if err != nil {
@@ -176,7 +182,7 @@ func (s *Store) CommitSourceRefresh(ctx context.Context, lease SourceLease, docu
 // CommitSourceNotModified records a successful 304 response: the source counts
 // as refreshed, its error is cleared, and its articles are left untouched.
 func (s *Store) CommitSourceNotModified(ctx context.Context, lease SourceLease) error {
-	command, err := s.pool.Exec(ctx, `UPDATE feed_sources SET last_checked_at=NOW(),last_success_at=NOW(),last_error=NULL,
+	command, err := s.pool.Exec(ctx, `UPDATE feed_sources SET last_checked_at=NOW(),last_success_at=NOW(),last_error=NULL,failure_count=0,
 		etag=NULLIF($3,''),last_modified=NULLIF($4,''),lease_token=NULL,lease_expires_at=NULL
 		WHERE id=$1 AND lease_token=$2 AND lease_expires_at>NOW()`, lease.ID, lease.Token, lease.Validators.ETag, lease.Validators.LastModified)
 	if err != nil {
@@ -202,7 +208,7 @@ func (s *Store) AbandonSourceLease(ctx context.Context, lease SourceLease) error
 }
 
 func (s *Store) ReleaseSourceLease(ctx context.Context, lease SourceLease, message string) error {
-	command, err := s.pool.Exec(ctx, `UPDATE feed_sources SET last_checked_at=NOW(),last_error=$3,lease_token=NULL,lease_expires_at=NULL WHERE id=$1 AND lease_token=$2`, lease.ID, lease.Token, limitError(message))
+	command, err := s.pool.Exec(ctx, `UPDATE feed_sources SET last_checked_at=NOW(),last_error=$3,failure_count=failure_count+1,lease_token=NULL,lease_expires_at=NULL WHERE id=$1 AND lease_token=$2`, lease.ID, lease.Token, limitError(message))
 	if err != nil {
 		return err
 	}

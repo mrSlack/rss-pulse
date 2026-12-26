@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { extractArticleImages, stripMarkup, type Article } from './api';
+import { extractArticleImages, type Article } from './api';
 import { Icon, dateLabel, initials } from './AppChrome';
 import { ArticleDrawer } from './ArticleDrawer';
 import { LikeButton } from './LikeButton';
+import { renderArticleText } from './richText';
 
 type Props = {
   article: Article;
@@ -18,6 +19,7 @@ type Props = {
 export function ReaderPane({ article, locale, onClose, onToggleRead, onToggleSaved, onToggleLiked }: Props) {
   const { t } = useTranslation();
   const images = useMemo(() => extractArticleImages(article.summary, article.url), [article.summary, article.url]);
+  const text = useMemo(() => renderArticleText(article.summary, article.url), [article.summary, article.url]);
   const readLabel = article.isRead ? t('actions.markUnread') : t('actions.markRead');
 
   return (
@@ -32,7 +34,7 @@ export function ReaderPane({ article, locale, onClose, onToggleRead, onToggleSav
             <div className="reading-byline"><span className="byline-avatar">{initials(article.feedTitle)}</span><span><strong>{article.feedTitle}</strong><small>{t('article.feedSource')}</small></span><span className="byline-dot">·</span><span className="reading-time">{dateLabel(article.publishedAt, locale)}</span></div>
             {images.length > 0 && <div className="reading-images" role="group" aria-label={t('article.images')}>{images.map((image) => <img key={image.src} src={image.src} alt={image.alt || article.title} loading="lazy" referrerPolicy="no-referrer" />)}</div>}
             <div className="reading-divider" />
-            <p className="reading-lead">{stripMarkup(article.summary) || t('article.fullVersionFallback')}</p>
+            <div className="reading-lead">{text || <p>{t('article.fullVersionFallback')}</p>}</div>
             <div className="source-note"><Icon name="sparkle" size={17} /><span>{t('article.sourceNote')}</span></div>
             {article.url && <a className="read-original" href={article.url} target="_blank" rel="noreferrer">{t('actions.readOriginal')} <Icon name="arrow" size={16} /></a>}
           </div>

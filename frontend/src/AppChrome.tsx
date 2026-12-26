@@ -25,6 +25,8 @@ const iconShapes: Record<string, ReactNode> = {
   logout: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></>,
   edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4 11.5-11.5Z" /></>,
   chevron: <path d="m7 10 5 5 5-5" />,
+  filter: <path d="M4 5h16l-6.5 7.5V19l-3 1.5v-8L4 5Z" />,
+  alert: <><path d="M12 4 2.8 19.5h18.4L12 4Z" /><path d="M12 10v4.5M12 17h.01" /></>,
   keyboard: <><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" /></>,
   upload: <><path d="M12 15V4M7 9l5-5 5 5" /><path d="M5 15v4h14v-4" /></>,
   download: <><path d="M12 4v11M7 10l5 5 5-5" /><path d="M5 15v4h14v-4" /></>,
@@ -45,6 +47,7 @@ export function ProfileMenu({
   onAdmin,
   onEditProfile,
   onImportSubscriptions,
+  onManageRules,
   onShowShortcuts,
   onSignOut,
 }: {
@@ -54,6 +57,7 @@ export function ProfileMenu({
   onAdmin: () => void;
   onEditProfile: () => void;
   onImportSubscriptions?: () => void;
+  onManageRules?: () => void;
   onShowShortcuts?: () => void;
   onSignOut: () => void;
 }) {
@@ -111,6 +115,9 @@ export function ProfileMenu({
         </a>
         {onImportSubscriptions && <button className="profile-menu-item" type="button" onClick={() => runAction(onImportSubscriptions)}>
           <Icon name="upload" size={17} /><span>{t('opml.import')}</span>
+        </button>}
+        {onManageRules && <button className="profile-menu-item" type="button" onClick={() => runAction(onManageRules)}>
+          <Icon name="filter" size={17} /><span>{t('rules.title')}</span>
         </button>}
         {onShowShortcuts && <button className="profile-menu-item" type="button" onClick={() => runAction(onShowShortcuts)}>
           <Icon name="keyboard" size={17} /><span>{t('shortcuts.title')}</span>

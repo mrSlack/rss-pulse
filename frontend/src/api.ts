@@ -28,7 +28,15 @@ export type Feed = {
   unreadCount: number;
   lastCheckedAt: string | null;
   lastError: string | null;
+  /** Missing from responses stored offline by an older version. */
+  lastSuccessAt?: string | null;
+  /** Consecutive failed refreshes. */
+  failureCount?: number;
 };
+
+/** What a rule does to new articles: hide them, mark them read, or save them for later. */
+export type RuleAction = 'hide' | 'read' | 'save';
+export type Rule = { id: number; term: string; action: RuleAction; feedId: number | null };
 
 export type Article = {
   id: number;
@@ -338,6 +346,9 @@ export const api = {
       body: JSON.stringify(feed),
     }),
   deleteFeed: (id: number) => request<void>(`/feeds/${id}`, { method: 'DELETE' }),
+  getRules: (signal?: AbortSignal) => request<Rule[]>('/rules', { signal }),
+  createRule: (rule: Omit<Rule, 'id'>) => request<Rule>('/rules', { method: 'POST', body: JSON.stringify(rule) }),
+  deleteRule: (id: number) => request<void>(`/rules/${id}`, { method: 'DELETE' }),
   createFolder: (name: string, color: FolderColor) =>
     request<Folder>('/folders', {
       method: 'POST',
@@ -399,6 +410,8 @@ export const api = {
 export function stripMarkup(value: string): string {
   if (!value) return '';
   const parsed = new DOMParser().parseFromString(value, 'text/html');
+  // Words of neighbouring blocks are separate even without white space in the markup.
+  for (const block of Array.from(parsed.body.querySelectorAll('p, div, br, li, tr, td, th, dt, dd, h1, h2, h3, h4, h5, h6, blockquote, pre, figcaption'))) block.after(' ');
   return (parsed.body.textContent || '').replace(/\s+/g, ' ').trim();
 }
 

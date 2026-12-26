@@ -18,7 +18,7 @@ type Props = {
 
 /** Adds a feed (or requests its approval) or edits a subscription. */
 export function FeedModal({ feed, folders, onClose, onSubscribed, onUpdated, onUnsubscribed }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const editing = feed !== null;
   const [feedUrl, setFeedUrl] = useState(feed?.url ?? '');
   const [feedTitle, setFeedTitle] = useState(feed?.title ?? '');
@@ -75,6 +75,14 @@ export function FeedModal({ feed, folders, onClose, onSubscribed, onUpdated, onU
       footnote={editing ? t('feedModal.urlChangeNote') : t('profile.localStorageNote')}
       onClose={onClose}
     >
+      {feed?.lastError && <div className="feed-health" role="note">
+        <Icon name="alert" size={16} />
+        <div>
+          <strong>{t('feedHealth.failedTimes', { count: Math.max(1, feed.failureCount ?? 1) })}</strong>
+          <span>{feed.lastError}</span>
+          <span>{feed.lastSuccessAt ? t('feedHealth.lastSuccess', { date: new Date(feed.lastSuccessAt).toLocaleString(i18n.resolvedLanguage) }) : t('feedHealth.neverSucceeded')}</span>
+        </div>
+      </div>}
       <form className="feed-form" onSubmit={(event) => void submit(event)}>
         {editing && <>
           <div className="form-field">

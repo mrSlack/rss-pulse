@@ -219,7 +219,7 @@ func (s *Store) ListFeedsForUser(ctx context.Context, userID int64) ([]Feed, err
 			SELECT uf.id, uf.feed_source_id, uf.folder_id FROM user_feeds uf WHERE uf.user_id = $1
 		),`+unreadCountsCTE("$1")+`
 		SELECT uf.id, COALESCE(uf.title_override, fs.title), fs.url, uf.folder_id, d.name,
-		       unread.n::int, fs.last_checked_at, fs.last_error
+		       unread.n::int, fs.last_checked_at, fs.last_error, fs.last_success_at, fs.failure_count
 		FROM user_feeds uf
 		JOIN unread ON unread.feed_id = uf.id
 		JOIN feed_sources fs ON fs.id = uf.feed_source_id
@@ -233,7 +233,7 @@ func (s *Store) ListFeedsForUser(ctx context.Context, userID int64) ([]Feed, err
 	result := make([]Feed, 0)
 	for rows.Next() {
 		var feed Feed
-		if err := rows.Scan(&feed.ID, &feed.Title, &feed.URL, &feed.FolderID, &feed.FolderName, &feed.UnreadCount, &feed.LastCheckedAt, &feed.LastError); err != nil {
+		if err := rows.Scan(&feed.ID, &feed.Title, &feed.URL, &feed.FolderID, &feed.FolderName, &feed.UnreadCount, &feed.LastCheckedAt, &feed.LastError, &feed.LastSuccessAt, &feed.FailureCount); err != nil {
 			return nil, err
 		}
 		result = append(result, feed)
@@ -450,7 +450,9 @@ func updateArticleState(ctx context.Context, db articleStateExecutor, userID, ar
 		if _, err := db.Exec(ctx, `INSERT INTO user_article_states (user_id, article_id, is_read, is_saved)
 			VALUES ($1, $2, COALESCE($3, FALSE), COALESCE($4, FALSE))
 			ON CONFLICT (user_id, article_id) DO UPDATE SET
-			is_read = COALESCE($3, user_article_states.is_read), is_saved = COALESCE($4, user_article_states.is_saved), updated_at = NOW()`, userID, articleID, isRead, isSaved); err != nil {
+			is_read = COALESCE($3, user_article_states.is_read), is_saved = COALESCE($4, user_article_states.is_saved),
+			-- An article a rule hid is read; marking it unread shows it again.
+			is_hidden = user_article_states.is_hidden AND COALESCE($3, user_article_states.is_read), updated_at = NOW()`, userID, articleID, isRead, isSaved); err != nil {
 			return err
 		}
 	}
