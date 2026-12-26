@@ -271,9 +271,12 @@ func (s *Store) SubscribeSource(ctx context.Context, userID, sourceID int64, fol
 }
 
 func limitError(message string) string {
-	message = strings.TrimSpace(message)
+	// PostgreSQL rejects NUL and invalid UTF-8, and a failed write would keep the
+	// source's lease and skip its backoff, so the text is cleaned and never cut
+	// inside a character.
+	message = strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(message, "?"), "\x00", ""))
 	if len(message) > 500 {
-		return message[:500]
+		return strings.ToValidUTF8(message[:500], "")
 	}
 	return message
 }

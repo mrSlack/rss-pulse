@@ -14,7 +14,9 @@ import (
 
 func NormalizeFeedURL(raw string) (string, error) {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+	// Credentials in the URL would be stored and shown to administrators, and the
+	// fetcher refuses such URLs anyway.
+	if err != nil || parsed.User != nil || parsed.Hostname() == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 		return "", ErrInvalidFeedURL
 	}
 	parsed.Scheme = strings.ToLower(parsed.Scheme)
@@ -440,7 +442,7 @@ func updateArticleState(ctx context.Context, db articleStateExecutor, userID, ar
 
 func (s *Store) GetArticleForUser(ctx context.Context, userID, articleID int64) (Article, error) {
 	var article Article
-	err := s.pool.QueryRow(ctx, `SELECT a.id, uf.id, fs.title, fs.url, a.title, a.url, a.summary, a.published_at,
+	err := s.pool.QueryRow(ctx, `SELECT a.id, uf.id, COALESCE(uf.title_override, fs.title), fs.url, a.title, a.url, a.summary, a.published_at,
 		COALESCE(state.is_read, FALSE), COALESCE(state.is_saved, FALSE),
 		a.like_count, l.user_id IS NOT NULL, COALESCE(a.rank_key, 0)
 		FROM articles a JOIN user_feeds uf ON uf.feed_source_id = a.feed_source_id AND uf.user_id = $2

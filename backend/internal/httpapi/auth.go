@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -215,11 +216,31 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, _ := currentUser(r)
+	// The same limits as for sign-in, so a stolen session can neither guess the
+	// password nor occupy the shared Argon2id slots. The key is not an e-mail address,
+	// so failures here never lock the account's sign-in.
+	attempt, wait, err := h.loginLimiter.begin(r.Context(), clientIP(r, h.trustedProxies), "password-change:"+strconv.FormatInt(user.ID, 10))
+	if err != nil {
+		h.logger.Error("password change rate limit check failed", slog.String("error", err.Error()))
+		writeError(w, http.StatusInternalServerError, "auth.password_change_failed", "The password could not be changed.")
+		return
+	}
+	if wait > 0 {
+		w.Header().Set("Retry-After", retryAfterSeconds(wait))
+		writeError(w, http.StatusTooManyRequests, "auth.rate_limited", "Too many attempts. Please wait and try again later.")
+		return
+	}
 	_, passwordHash, err := h.store.UserCredentialByEmail(r.Context(), user.Email)
-	if err != nil || !auth.VerifyPassword(passwordHash, request.CurrentPassword) {
+	if err != nil {
+		h.loginLimiter.cancel(r.Context(), attempt)
+		writeError(w, http.StatusInternalServerError, "auth.password_change_failed", "The password could not be changed.")
+		return
+	}
+	if !auth.VerifyPassword(passwordHash, request.CurrentPassword) {
 		writeError(w, http.StatusForbidden, "auth.current_password_incorrect", "The current password is incorrect.")
 		return
 	}
+	h.loginLimiter.succeed(r.Context(), attempt)
 	newHash, err := auth.HashPassword(request.NewPassword)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "auth.password_change_failed", "The password could not be changed.")

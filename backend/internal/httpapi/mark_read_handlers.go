@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -41,7 +40,7 @@ func (h *Handler) markArticlesRead(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "folder.id_invalid", "The folder ID is invalid.")
 		return
 	}
-	search := strings.TrimSpace(request.Query)
+	search := searchText(request.Query)
 	if utf8.RuneCountInString(search) > 200 {
 		writeError(w, http.StatusBadRequest, "article.search_too_long", "The search query is too long.")
 		return

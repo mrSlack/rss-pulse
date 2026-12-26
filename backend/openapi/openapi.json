@@ -549,6 +549,27 @@
               }
             }
           },
+          "429": {
+            "description": "Too many attempts for this account or client address. Error codes: `auth.rate_limited`.",
+            "x-error-codes": [
+              "auth.rate_limited"
+            ],
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the next attempt is allowed.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Server or database error. Error codes: `auth.password_change_failed`, `auth.session_check_failed`.",
             "x-error-codes": [

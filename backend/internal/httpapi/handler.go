@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -127,6 +128,11 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 		writeError(w, http.StatusBadRequest, "request.multiple_json_values", "The request must contain exactly one JSON value.")
 		return false
 	}
+	// PostgreSQL text cannot hold NUL, so it is refused here instead of failing later.
+	if containsEscapedNUL(body) {
+		writeError(w, http.StatusBadRequest, "request.invalid_json", "Check the format of the submitted data.")
+		return false
+	}
 	objectDecoder := json.NewDecoder(bytes.NewReader(body))
 	objectDecoder.DisallowUnknownFields()
 	if err := objectDecoder.Decode(target); err != nil {
@@ -134,6 +140,28 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 		return false
 	}
 	return true
+}
+
+// containsEscapedNUL reports whether a JSON document escapes a NUL character in a
+// string. (An unescaped one is not valid JSON.) An escaped backslash is skipped as a
+// pair, so the text after it is not mistaken for an escape sequence.
+func containsEscapedNUL(document []byte) bool {
+	for index := 0; index < len(document)-1; index++ {
+		if document[index] != '\\' {
+			continue
+		}
+		index++
+		if document[index] == 'u' && bytes.HasPrefix(document[index+1:], []byte("0000")) {
+			return true
+		}
+	}
+	return false
+}
+
+// searchText returns the search text of a request without characters PostgreSQL text
+// cannot hold (NUL and invalid UTF-8, which a query string can contain).
+func searchText(raw string) string {
+	return strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(raw, " "), "\x00", " "))
 }
 
 func optionalID(raw string) (*int64, bool) {
