@@ -32,6 +32,8 @@ type Handler struct {
 	logger         *slog.Logger
 	metrics        *metrics.Metrics
 	previewFeed    FeedPreviewer
+	loadImage      ImageLoader
+	images         chan struct{}
 }
 
 // FeedPreviewer loads an address for an administrator; see feeds.LoadPreview.
@@ -70,7 +72,7 @@ func WithMetrics(m *metrics.Metrics) Option {
 }
 
 func New(repository *store.Store, control *syncer.Control, secureCookie bool, options ...Option) http.Handler {
-	handler := &Handler{store: repository, control: control, secureCookie: secureCookie, now: time.Now, logger: slog.Default(), previewFeed: feeds.LoadPreview}
+	handler := &Handler{store: repository, control: control, secureCookie: secureCookie, now: time.Now, logger: slog.Default(), previewFeed: feeds.LoadPreview, images: make(chan struct{}, imageSlots)}
 	handler.trustedProxies, _ = ParseTrustedProxyCIDRs(DefaultTrustedProxyCIDRs)
 	for _, option := range options {
 		option(handler)
@@ -120,6 +122,7 @@ func New(repository *store.Store, control *syncer.Control, secureCookie bool, op
 	router.With(handler.authenticate).Get("/api/articles", handler.listArticles)
 	router.With(handler.authenticate).Post("/api/articles/mark-read", handler.markArticlesRead)
 	router.With(handler.authenticate).Patch("/api/articles/{id}", handler.updateArticle)
+	router.With(handler.authenticate).Get("/api/articles/{id}/images/{key}", handler.articleImage)
 	router.With(handler.authenticate).Get("/api/opml", handler.exportOPML)
 	router.With(handler.authenticate).Post("/api/opml", handler.importOPML)
 	router.With(handler.authenticate).Get("/api/refresh", handler.refreshStatus)

@@ -126,6 +126,8 @@ Only public HTTP/HTTPS RSS and Atom URLs are accepted. The API blocks loopback, 
 
 Before storing a fetched article, Pulse checks its title and summary against the administrator-managed blocked-word dictionary. Matching is case-insensitive and respects whole words; phrases also match across punctuation. Matching articles are skipped and shown in the administration panel with their feed, the matched term, and the account that first added the feed. Other articles from that feed continue to load. The initial Russian, English, and German dictionary covers spam/fraud and erotic/pornographic terms; administrators can add or remove words. The panel lists blocked articles in pages, pending ones first. Removing a dictionary entry does not restore previously blocked articles.
 
+Article images are loaded through Pulse, so publishers do not see your readers' IP addresses. The server needs outgoing access to image hosts for this; set `IMAGE_PROXY=false` to let browsers load images directly. Podcast files always come directly from the publisher.
+
 Each user can add personal rules (profile menu, "Rules") that hide new articles containing a word or phrase, mark them read, or save them for later.
 
 Pulse works as a server for feed reader apps that support Google Reader or FreshRSS accounts. Create an app password in the profile menu under "Mobile apps" and enter it in the app with your e-mail address and the server address `https://<your host>/api/greader`. The account password does not work there. Changing or resetting the account password signs all apps out.

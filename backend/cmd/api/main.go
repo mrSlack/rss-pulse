@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/pulse-reader/app/internal/feeds"
 	"github.com/pulse-reader/app/internal/httpapi"
 	"github.com/pulse-reader/app/internal/maintenance"
 	"github.com/pulse-reader/app/internal/metrics"
@@ -53,6 +54,14 @@ func main() {
 	metricsAddr, err := metricsAddrFromEnv(os.Getenv)
 	if err != nil {
 		fatal("invalid metrics configuration", err)
+	}
+
+	imageProxy := true
+	if raw := os.Getenv("IMAGE_PROXY"); raw != "" {
+		imageProxy, err = strconv.ParseBool(raw)
+		if err != nil {
+			fatal("IMAGE_PROXY must be true or false", err)
+		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -101,7 +110,11 @@ func main() {
 			fatal("SESSION_COOKIE_SECURE must be true or false", err)
 		}
 	}
-	handler := httpapi.New(repository, refreshControl, cookieSecure, httpapi.WithTrustedProxies(trustedProxies), httpapi.WithLogger(logger), httpapi.WithMetrics(appMetrics))
+	options := []httpapi.Option{httpapi.WithTrustedProxies(trustedProxies), httpapi.WithLogger(logger), httpapi.WithMetrics(appMetrics)}
+	if imageProxy {
+		options = append(options, httpapi.WithImageProxy(feeds.LoadImage))
+	}
+	handler := httpapi.New(repository, refreshControl, cookieSecure, options...)
 	server := &http.Server{
 		Addr:              ":" + strconv.Itoa(apiPort),
 		Handler:           handler,

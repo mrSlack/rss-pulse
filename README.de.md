@@ -124,6 +124,8 @@ Die gemeinsame Feed-TTL beträgt standardmäßig 15 Minuten (zulässig sind 5 bi
 
 Zulässig sind nur öffentliche HTTP/HTTPS-RSS- und Atom-URLs. Loopback-, private und lokale Netzwerkadressen werden blockiert. Pulse speichert Feed-Metadaten und Zusammenfassungen; der vollständige Artikel bleibt auf der Website der Quelle.
 
+Artikelbilder werden über Pulse geladen, sodass Anbieter die IP-Adressen der Leser nicht sehen. Der Server braucht dafür ausgehenden Zugriff auf die Bild-Hosts; mit `IMAGE_PROXY=false` laden Browser die Bilder direkt. Podcast-Dateien kommen immer direkt vom Anbieter.
+
 Jeder Benutzer kann eigene Regeln anlegen (Profilmenü, „Regeln“), die neue Artikel mit einem Wort oder einer Wortgruppe ausblenden, als gelesen markieren oder für später speichern.
 
 Pulse dient als Server für Feedreader-Apps, die Konten für Google Reader oder FreshRSS unterstützen. Erstellen Sie im Profilmenü unter „Mobile Apps“ ein App-Passwort und geben Sie es in der App zusammen mit Ihrer E-Mail-Adresse und der Serveradresse `https://<Ihr Host>/api/greader` ein. Das Kontopasswort funktioniert dort nicht. Eine Änderung oder Zurücksetzung des Kontopassworts meldet alle Apps ab.

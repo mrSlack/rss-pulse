@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, REQUEST_TIMEOUT_MS, SESSION_CHECK_TIMEOUT_MS, api, extractArticleImages, folderColorClass, folderColorStyle, isAbortError, setUnauthorizedHandler } from '../../src/api';
+import { ApiError, REQUEST_TIMEOUT_MS, SESSION_CHECK_TIMEOUT_MS, api, folderColorClass, folderColorStyle, isAbortError, setUnauthorizedHandler } from '../../src/api';
 import i18n from '../../src/i18n';
 
 afterEach(() => {
@@ -223,30 +223,5 @@ describe('folder colors', () => {
     expect(folderColorClass('#12abef')).toBe('folder-color-custom');
     expect(folderColorStyle('#12abef')).toEqual({ backgroundColor: '#12abef' });
     expect(folderColorStyle('not-a-color')).toBeUndefined();
-  });
-});
-
-describe('extractArticleImages', () => {
-  it('extracts unique HTTP(S) images and resolves relative URLs against the article', () => {
-    const images = extractArticleImages(`
-      <p>Article text</p>
-      <img src="/media/cover.jpg" alt="Cover">
-      <img data-src="https://cdn.example.com/inside.jpg">
-      <img src="/media/cover.jpg">
-      <img src="javascript:alert(1)">
-      <img src="data:image/svg+xml,evil">
-      <img srcset="https://cdn.example.com/small.jpg 1x, https://cdn.example.com/large.jpg 2x">
-    `, 'https://example.com/news/one');
-
-    expect(images).toEqual([
-      { src: 'https://example.com/media/cover.jpg', alt: 'Cover' },
-      { src: 'https://cdn.example.com/inside.jpg', alt: '' },
-      { src: 'https://cdn.example.com/large.jpg', alt: '' },
-    ]);
-  });
-
-  it('returns no images for plain text or invalid article URLs', () => {
-    expect(extractArticleImages('Plain text', 'https://example.com/news')).toEqual([]);
-    expect(extractArticleImages('<img src="/image.jpg">', 'not a URL')).toEqual([]);
   });
 });

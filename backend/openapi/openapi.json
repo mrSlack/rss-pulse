@@ -3456,6 +3456,136 @@
         }
       }
     },
+    "/api/articles/{id}/images/{key}": {
+      "get": {
+        "summary": "Load an image of an article",
+        "description": "Downloads the image from its source without cookies or a referrer. Only addresses in the stored article are fetched. PNG, JPEG, GIF, WebP, AVIF, BMP and ICO files up to 8 MB are served.",
+        "tags": [
+          "Articles"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Article ID.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "Image key from `images[].src` of the article.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image, with `Cache-Control: private`.",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Error codes: `article.id_invalid`.",
+            "x-error-codes": [
+              "article.id_invalid"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in or the session expired. Error codes: `auth.sign_in_required`, `auth.session_expired`.",
+            "x-error-codes": [
+              "auth.sign_in_required",
+              "auth.session_expired"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Article not visible to the user, or it has no such image. Error codes: `article.not_found`, `article.image_not_found`.",
+            "x-error-codes": [
+              "article.not_found",
+              "article.image_not_found"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error. Error codes: `article.load_failed`, `auth.session_check_failed`.",
+            "x-error-codes": [
+              "article.load_failed",
+              "auth.session_check_failed"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The source did not serve a supported image. Error codes: `article.image_failed`.",
+            "x-error-codes": [
+              "article.image_failed"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Too many images are being loaded. Error codes: `article.image_busy`.",
+            "x-error-codes": [
+              "article.image_busy"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/articles/mark-read": {
       "post": {
         "summary": "Mark every article of the current view as read",
@@ -5919,7 +6049,8 @@
           "isSaved",
           "likeCount",
           "isLiked",
-          "enclosure"
+          "enclosure",
+          "images"
         ],
         "properties": {
           "id": {
@@ -5983,6 +6114,26 @@
                 "examples": [
                   "audio/mpeg"
                 ]
+              }
+            }
+          },
+          "images": {
+            "type": "array",
+            "maxItems": 8,
+            "description": "Images of the article. `src` is a path below `/api/articles/{id}/images/` or, when the image proxy is disabled, the original address.",
+            "items": {
+              "type": "object",
+              "required": [
+                "src",
+                "alt"
+              ],
+              "properties": {
+                "src": {
+                  "type": "string"
+                },
+                "alt": {
+                  "type": "string"
+                }
               }
             }
           }

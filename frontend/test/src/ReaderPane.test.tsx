@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import type { Article } from '../../src/api';
 import '../../src/i18n';
@@ -18,6 +18,14 @@ it('plays an attached episode without loading it in advance', () => {
   expect(player.tagName).toBe('AUDIO');
   expect(player.getAttribute('src')).toBe('https://cdn.example/1.mp3');
   expect(player.getAttribute('preload')).toBe('none');
+});
+
+it('hides an image that cannot be loaded', () => {
+  render(<ReaderPane article={{ ...article, images: [{ src: '/api/articles/1/images/0a', alt: 'Cover' }] }} locale="en" onClose={() => undefined} onToggleRead={() => undefined} onToggleSaved={() => undefined} onToggleLiked={() => undefined} />);
+  const image = screen.getByAltText('Cover');
+  expect(image.getAttribute('src')).toBe('/api/articles/1/images/0a');
+  fireEvent.error(image);
+  expect(image.hidden).toBe(true);
 });
 
 it('shows no player for articles without media', () => {

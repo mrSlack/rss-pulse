@@ -114,7 +114,11 @@ func (h *Handler) listArticles(w http.ResponseWriter, r *http.Request) {
 		}
 		nextCursor = &encoded
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": articles, "hasMore": hasMore, "nextCursor": nextCursor, "latestArticleId": latestID})
+	items := make([]articleResponse, 0, len(articles))
+	for _, article := range articles {
+		items = append(items, h.articleResponse(article))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "hasMore": hasMore, "nextCursor": nextCursor, "latestArticleId": latestID})
 }
 
 func (h *Handler) updateArticle(w http.ResponseWriter, r *http.Request) {
@@ -142,7 +146,7 @@ func (h *Handler) updateArticle(w http.ResponseWriter, r *http.Request) {
 			apiError{http.StatusInternalServerError, "article.update_failed", "The article could not be updated."})
 		return
 	}
-	writeJSON(w, http.StatusOK, article)
+	writeJSON(w, http.StatusOK, h.articleResponse(article))
 }
 
 func (h *Handler) refreshFeeds(w http.ResponseWriter, r *http.Request) {

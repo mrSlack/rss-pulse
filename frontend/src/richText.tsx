@@ -3,8 +3,8 @@ import { createElement, Fragment, type ReactNode } from 'react';
 /**
  * Renders feed markup as React elements built from an allowlist. Nothing from the feed
  * reaches the page as HTML: unknown tags keep only their text, attributes are dropped,
- * and a link keeps only an http(s) address. Images are shown separately (see
- * extractArticleImages).
+ * and a link keeps only an http(s) address. Images are shown separately (the API
+ * lists them in `Article.images`).
  */
 
 const inlineTags: Record<string, string> = {
