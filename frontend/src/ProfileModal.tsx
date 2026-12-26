@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, errorMessage, type SessionUser } from './api';
 import { initials } from './AppChrome';
+import { DigestSettings } from './DigestSettings';
 import { ErrorToast } from './ErrorToast';
 import { ModalFrame } from './ModalFrame';
 import { rememberUser, remembersDevice, setRemembersDevice } from './offlineData';
@@ -114,6 +115,7 @@ export function ProfileModal({ user, onClose, onUserUpdated }: Props) {
         </div>
         <ErrorToast message={deviceError} onDismiss={() => setDeviceError('')} />
       </div>
+      <DigestSettings email={user.email} />
       <form className="profile-password-form" onSubmit={(event) => void submitPassword(event)}>
         <p className="profile-form-title">{t('profile.changePassword')}</p>
         <label className="form-label" htmlFor="profile-current-password">{t('profile.currentPassword')}</label>

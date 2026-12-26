@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/pulse-reader/app/internal/digest"
 	"github.com/pulse-reader/app/internal/feeds"
 	"github.com/pulse-reader/app/internal/httpapi"
 	"github.com/pulse-reader/app/internal/maintenance"
@@ -56,6 +57,10 @@ func main() {
 		fatal("invalid metrics configuration", err)
 	}
 
+	mailer, err := digest.MailerFromEnv(os.Getenv)
+	if err != nil {
+		fatal("invalid mail configuration", err)
+	}
 	imageProxy := true
 	if raw := os.Getenv("IMAGE_PROXY"); raw != "" {
 		imageProxy, err = strconv.ParseBool(raw)
@@ -114,6 +119,12 @@ func main() {
 	if imageProxy {
 		options = append(options, httpapi.WithImageProxy(feeds.LoadImage))
 	}
+	var digestDone <-chan struct{}
+	if mailer != nil {
+		logger.Info("e-mail digest enabled")
+		options = append(options, httpapi.WithDigest())
+		digestDone = digest.Job{Repository: repository, Mailer: mailer, Logger: logger}.Start(ctx)
+	}
 	handler := httpapi.New(repository, refreshControl, cookieSecure, options...)
 	server := &http.Server{
 		Addr:              ":" + strconv.Itoa(apiPort),
@@ -163,6 +174,9 @@ func main() {
 		}
 		waitForWorker(shutdownContext, "feed refresh", syncerDone)
 		waitForWorker(shutdownContext, "maintenance", maintenanceDone)
+		if mailer != nil {
+			waitForWorker(shutdownContext, "digest", digestDone)
+		}
 		waitForWorker(shutdownContext, "article search upgrade", searchUpgradeDone)
 	case err := <-serverErrors:
 		if !errors.Is(err, http.ErrServerClosed) {

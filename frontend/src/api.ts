@@ -38,6 +38,8 @@ export type Feed = {
 export type RuleAction = 'hide' | 'read' | 'save';
 /** Lets a feed reader app use the library; the password itself is only returned on creation. */
 export type AppPassword = { id: number; name: string; createdAt: string; lastUsedAt: string | null };
+/** The e-mail digest of the signed-in user. */
+export type Digest = { available: boolean; frequency: 'off' | 'daily' | 'weekly'; hour: number; timeZone: string; language: string };
 export type Rule = { id: number; term: string; action: RuleAction; feedId: number | null };
 
 export type ArticleImage = { src: string; alt: string };
@@ -357,6 +359,8 @@ export const api = {
   getRules: (signal?: AbortSignal) => request<Rule[]>('/rules', { signal }),
   createRule: (rule: Omit<Rule, 'id'>) => request<Rule>('/rules', { method: 'POST', body: JSON.stringify(rule) }),
   deleteRule: (id: number) => request<void>(`/rules/${id}`, { method: 'DELETE' }),
+  getDigest: (signal?: AbortSignal) => request<Digest>('/digest', { signal }),
+  updateDigest: (settings: Omit<Digest, 'available'>) => request<Digest>('/digest', { method: 'PUT', body: JSON.stringify(settings) }),
   getAppPasswords: (signal?: AbortSignal) => request<AppPassword[]>('/app-passwords', { signal }),
   createAppPassword: (name: string) => request<AppPassword & { password: string }>('/app-passwords', { method: 'POST', body: JSON.stringify({ name }) }),
   deleteAppPassword: (id: number) => request<void>(`/app-passwords/${id}`, { method: 'DELETE' }),

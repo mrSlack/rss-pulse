@@ -5958,6 +5958,165 @@
           }
         }
       }
+    },
+    "/api/digest": {
+      "get": {
+        "summary": "Get the e-mail digest settings",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The digest settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Digest"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in or the session expired. Error codes: `auth.sign_in_required`, `auth.session_expired`.",
+            "x-error-codes": [
+              "auth.sign_in_required",
+              "auth.session_expired"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error. Error codes: `digest.load_failed`, `auth.session_check_failed`.",
+            "x-error-codes": [
+              "digest.load_failed",
+              "auth.session_check_failed"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Change the e-mail digest settings",
+        "description": "The digest lists the user's new unread articles and is sent to the account's e-mail address.",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DigestSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The digest settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Digest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Error codes: `request.invalid_json`, `request.multiple_json_values`, `digest.frequency_invalid`, `digest.hour_invalid`, `digest.time_zone_invalid`, `digest.language_invalid`.",
+            "x-error-codes": [
+              "request.invalid_json",
+              "request.multiple_json_values",
+              "digest.frequency_invalid",
+              "digest.hour_invalid",
+              "digest.time_zone_invalid",
+              "digest.language_invalid"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in or the session expired. Error codes: `auth.sign_in_required`, `auth.session_expired`.",
+            "x-error-codes": [
+              "auth.sign_in_required",
+              "auth.session_expired"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: cross-site request. Error codes: `auth.same_origin`.",
+            "x-error-codes": [
+              "auth.same_origin"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The server is not set up to send e-mail. Error codes: `digest.unavailable`.",
+            "x-error-codes": [
+              "digest.unavailable"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error. Error codes: `digest.save_failed`, `auth.session_check_failed`.",
+            "x-error-codes": [
+              "digest.save_failed",
+              "auth.session_check_failed"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6582,6 +6741,92 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "DigestSettings": {
+        "type": "object",
+        "required": [
+          "frequency",
+          "hour",
+          "timeZone",
+          "language"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "off",
+              "daily",
+              "weekly"
+            ],
+            "description": "`weekly` digests are sent on Mondays."
+          },
+          "hour": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 23
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "IANA time zone of `hour`.",
+            "examples": [
+              "Europe/Berlin"
+            ]
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "de",
+              "ru"
+            ]
+          }
+        }
+      },
+      "Digest": {
+        "type": "object",
+        "required": [
+          "available",
+          "frequency",
+          "hour",
+          "timeZone",
+          "language"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether this server is set up to send e-mail."
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "off",
+              "daily",
+              "weekly"
+            ],
+            "description": "`weekly` digests are sent on Mondays."
+          },
+          "hour": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 23
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "IANA time zone of `hour`.",
+            "examples": [
+              "Europe/Berlin"
+            ]
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "de",
+              "ru"
+            ]
           }
         }
       }

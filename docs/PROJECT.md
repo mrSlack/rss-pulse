@@ -228,6 +228,16 @@ The API lists the images of each article (`images`, at most eight; `backend/inte
 - Images are not stored on the server. Browsers keep them for a day; the service worker does not store them for offline reading. An image that cannot be loaded is hidden, never loaded directly instead.
 - Not covered: podcast and video files, which the browser requests from the publisher when the user presses play, and feed reader apps, which receive the original article markup.
 
+### E-mail digest
+
+With `SMTP_HOST` set, users can turn on a daily or weekly (Monday) summary of new unread articles in their profile (`/api/digest`, `backend/internal/digest/`). Without it, the profile does not show the setting. SMTP settings exist only in the environment, never in the database, the interface, or logs.
+
+- The job checks every minute for digests that are due. It moves the next time in one conditional `UPDATE` before sending, so neither a second API instance nor a restart sends a digest twice, and holds no transaction while talking to the mail server.
+- A digest lists up to 20 articles that arrived since the last one, are unread, and are not hidden by a rule, and names the number of further ones. Without new articles no message is sent. Disabled accounts receive none.
+- When the mail server refuses a message, it is tried again up to three times, 30 minutes apart; then its articles become part of the next regular digest. Log lines name the user ID, not the address.
+- Messages are plain text. Feed text is reduced to single lines, the subject is fixed, and links to Pulse use only `PUBLIC_URL`, never the request's host. `SMTP_TLS=starttls` (default) refuses to send when the server offers no encryption.
+- The digest goes to the account's address, which Pulse does not verify; only the account's user can turn it on.
+
 ### Browser security headers
 
 Nginx adds these headers to every response, including API responses and errors: a Content Security Policy of `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: http: data:; media-src https: http:; connect-src 'self'; font-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `X-Frame-Options: DENY`. `add_header_inherit merge` keeps them on locations that add their own headers. Feed images may load from any HTTP(S) host; scripts, styles, fonts, API calls, the service worker and the web app manifest are same-origin only. The colour-theme bootstrap is the external `/theme-init.js`, loaded synchronously in `<head>` so the theme applies before first paint without an inline script; the built `index.html` must not gain inline `<script>`/`<style>` elements or `style` attributes. React `style` props are applied through the DOM and are allowed. HSTS is not sent by the bundled Nginx because it does not terminate TLS; the TLS-terminating proxy must add it.
@@ -302,6 +312,7 @@ The API is served under `/api/`. The complete reference, with request and respon
 
 The API includes public health endpoints; authentication and profile operations; folder, feed, article, and refresh operations; and administrator-only account and settings operations. The principal route groups are:
 
+- `/api/digest` for the e-mail digest settings.
 - `/api/rules` for personal rules, `/api/app-passwords` for the credentials of feed reader apps, and `/api/greader` for the apps themselves (see "Feed reader apps").
 - `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`, `/api/auth/password`, and `/api/auth/profile` for sessions and profile management.
 - `/api/folders` and `/api/feeds` for the signed-in user's library, including `PATCH /api/feeds/{id}` for personal subscription edits and `DELETE /api/folders/{id}` for folder removal. The delete body uses `{"action":"delete_sources"}` to remove the user's subscriptions with their article state and likes, or `{"action":"move_sources","targetFolderId":<id>}` to move subscriptions into another folder owned by the same user. The folder deletion and subscription changes occur in one transaction; shared source and article records are retained.
@@ -415,6 +426,7 @@ New schema changes are added as separately numbered SQL files in `backend/intern
 | `024_user_rules.sql` | `user_rules` and `user_article_states.is_hidden`. |
 | `025_enclosures.sql` | `enclosure_url` and `enclosure_type` of `articles` and `blocked_feed_articles`. |
 | `026_app_passwords.sql` | `app_passwords`, and `articles_created_idx` for "arrived since" queries. |
+| `027_digest.sql` | `digest_settings`: who receives the e-mail digest, when, and up to when articles have been reported. |
 
 After the historical phases, startup discovers and applies these files in filename order, each transactionally under the migration advisory lock, and records the filename in `schema_migrations`; later startups skip files already recorded there. To support databases that ran an earlier development build, the runner also recognizes the former marker `001_pulse.sql:folder_customization` as equivalent to `006_folder_customization.sql`.
 
@@ -427,7 +439,8 @@ Migrations run before the API listens, so each must stay short: on the seeded 50
 - Account deletion, self-registration, email invitations, verification, password-reset email, and social login.
 - Cross-user library sharing and administrator access to user article content.
 - Arbitrary HTML rendering of feed content (the reading view renders an allowlist, see above).
-- Translating RSS/user-created content or synchronizing language preferences between devices.
+- Translating RSS/user-created content or synchronizing language preferences between devices. (The e-mail digest stores the language it was turned on with; the interface does not use it.)
+- Push notifications: they need message encryption (RFC 8291) and requests to addresses that browsers supply; the e-mail digest covers the need.
 - Distributed refresh scheduling across independent backend deployments.
 
 ## Operational instructions

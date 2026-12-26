@@ -34,6 +34,8 @@ type Handler struct {
 	previewFeed    FeedPreviewer
 	loadImage      ImageLoader
 	images         chan struct{}
+
+	digestAvailable bool
 }
 
 // FeedPreviewer loads an address for an administrator; see feeds.LoadPreview.
@@ -102,6 +104,8 @@ func New(repository *store.Store, control *syncer.Control, secureCookie bool, op
 	router.With(handler.authenticate).Get("/api/rules", handler.listRules)
 	router.With(handler.authenticate).Post("/api/rules", handler.createRule)
 	router.With(handler.authenticate).Delete("/api/rules/{id}", handler.deleteRule)
+	router.With(handler.authenticate).Get("/api/digest", handler.getDigest)
+	router.With(handler.authenticate).Put("/api/digest", handler.updateDigest)
 	router.With(handler.authenticate).Get("/api/app-passwords", handler.listAppPasswords)
 	router.With(handler.authenticate).Post("/api/app-passwords", handler.createAppPassword)
 	router.With(handler.authenticate).Delete("/api/app-passwords/{id}", handler.deleteAppPassword)
