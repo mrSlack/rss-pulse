@@ -78,6 +78,8 @@ type Feed struct {
 	LastSuccessAt *time.Time `json:"lastSuccessAt"`
 	// FailureCount is the number of consecutive failed refreshes.
 	FailureCount int `json:"failureCount"`
+	// SiteURL is the web page the feed belongs to.
+	SiteURL string `json:"-"`
 }
 
 type Article struct {

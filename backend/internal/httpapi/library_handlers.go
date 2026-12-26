@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -140,7 +141,7 @@ func (h *Handler) createFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, _ := currentUser(r)
-	result, err := h.store.RequestFeedApproval(r.Context(), user.ID, request.URL, "", request.FolderID, nil)
+	feed, requestID, err := h.subscribe(r.Context(), user.ID, request.URL, "", request.FolderID)
 	if err != nil {
 		writeStoreError(w, err, []storeError{
 			{store.ErrDuplicate, errFeedAlreadyAdded},
@@ -151,20 +152,25 @@ func (h *Handler) createFeed(w http.ResponseWriter, r *http.Request) {
 		}, errFeedSaveFailed)
 		return
 	}
-	if !result.Approved {
-		writeJSON(w, http.StatusAccepted, map[string]any{"requestId": result.RequestID, "status": "pending"})
-		return
-	}
-	feed, err := h.store.SubscribeSource(r.Context(), user.ID, result.SourceID, request.FolderID)
-	if err != nil {
-		writeStoreError(w, err, []storeError{
-			{store.ErrDuplicate, errFeedAlreadyAdded},
-			{store.ErrFeedLimitReached, errFeedLimitReached},
-			{store.ErrFolderUnavailable, errFolderUnavailable},
-		}, errFeedSaveFailed)
+	if feed == nil {
+		writeJSON(w, http.StatusAccepted, map[string]any{"requestId": requestID, "status": "pending"})
 		return
 	}
 	writeJSON(w, http.StatusCreated, feed)
+}
+
+// subscribe subscribes the user to an approved source or, when no administrator has
+// approved the address yet, files a request and returns a nil feed and the request ID.
+func (h *Handler) subscribe(ctx context.Context, userID int64, address, title string, folderID *int64) (*store.Feed, int64, error) {
+	result, err := h.store.RequestFeedApproval(ctx, userID, address, title, folderID, nil)
+	if err != nil || !result.Approved {
+		return nil, result.RequestID, err
+	}
+	feed, err := h.store.SubscribeSource(ctx, userID, result.SourceID, folderID)
+	if err != nil {
+		return nil, 0, err
+	}
+	return &feed, 0, nil
 }
 
 func (h *Handler) deleteFeed(w http.ResponseWriter, r *http.Request) {

@@ -31,6 +31,10 @@
     },
     {
       "name": "Moderation"
+    },
+    {
+      "name": "Reader apps",
+      "description": "Google Reader compatible API for feed reader apps. Server address: `/api/greader`. Errors are plain text."
     }
   ],
   "paths": {
@@ -1757,6 +1761,1405 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/app-passwords": {
+      "get": {
+        "summary": "List app passwords",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "App passwords, newest first, without the passwords themselves.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppPassword"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in or the session expired. Error codes: `auth.sign_in_required`, `auth.session_expired`.",
+            "x-error-codes": [
+              "auth.sign_in_required",
+              "auth.session_expired"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error. Error codes: `app_password.load_failed`, `auth.session_check_failed`.",
+            "x-error-codes": [
+              "app_password.load_failed",
+              "auth.session_check_failed"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create an app password",
+        "description": "Returns the generated password once. Deleted together with the user's sessions: on a password change or reset, a role change, when the account is disabled, and by \"sign out everywhere\".",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "App password created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/AppPassword"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "password"
+                      ],
+                      "properties": {
+                        "password": {
+                          "type": "string",
+                          "examples": [
+                            "abcde-fghij-kmnpq-rstuv"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Error codes: `request.invalid_json`, `request.multiple_json_values`, `app_password.name_invalid`.",
+            "x-error-codes": [
+              "request.invalid_json",
+              "request.multiple_json_values",
+              "app_password.name_invalid"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in or the session expired. Error codes: `auth.sign_in_required`, `auth.session_expired`.",
+            "x-error-codes": [
+              "auth.sign_in_required",
+              "auth.session_expired"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: cross-site request. Error codes: `auth.same_origin`.",
+            "x-error-codes": [
+              "auth.same_origin"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Limit of 20 app passwords reached. Error codes: `app_password.limit_reached`.",
+            "x-error-codes": [
+              "app_password.limit_reached"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error. Error codes: `app_password.create_failed`, `auth.session_check_failed`.",
+            "x-error-codes": [
+              "app_password.create_failed",
+              "auth.session_check_failed"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/app-passwords/{id}": {
+      "delete": {
+        "summary": "Delete an app password",
+        "tags": [
+          "Authentication"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "App password ID.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted; the app is signed out at once."
+          },
+          "400": {
+            "description": "Invalid ID. Error codes: `app_password.id_invalid`.",
+            "x-error-codes": [
+              "app_password.id_invalid"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in or the session expired. Error codes: `auth.sign_in_required`, `auth.session_expired`.",
+            "x-error-codes": [
+              "auth.sign_in_required",
+              "auth.session_expired"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: cross-site request. Error codes: `auth.same_origin`.",
+            "x-error-codes": [
+              "auth.same_origin"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "App password not found or not owned. Error codes: `app_password.not_found`.",
+            "x-error-codes": [
+              "app_password.not_found"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error. Error codes: `app_password.delete_failed`, `auth.session_check_failed`.",
+            "x-error-codes": [
+              "app_password.delete_failed",
+              "auth.session_check_failed"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/greader/accounts/ClientLogin": {
+      "post": {
+        "summary": "Sign in with an app password",
+        "tags": [
+          "Reader apps"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "Email",
+                  "Passwd"
+                ],
+                "properties": {
+                  "Email": {
+                    "type": "string"
+                  },
+                  "Passwd": {
+                    "type": "string",
+                    "description": "An app password, not the account password."
+                  },
+                  "output": {
+                    "type": "string",
+                    "description": "`json` for a JSON response."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`SID`, `LSID` and `Auth` lines.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid form data.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong e-mail address or app password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts; see `Retry-After`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/greader/reader/api/0/user-info": {
+      "get": {
+        "summary": "Signed-in user",
+        "tags": [
+          "Reader apps"
+        ],
+        "security": [
+          {
+            "appPassword": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`userId`, `userName`, `userEmail`, `userProfileId`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked app password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/greader/reader/api/0/token": {
+      "get": {
+        "summary": "Token for write requests",
+        "tags": [
+          "Reader apps"
+        ],
+        "security": [
+          {
+            "appPassword": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A constant; write requests do not check it.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked app password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/greader/reader/api/0/subscription/list": {
+      "get": {
+        "summary": "List subscriptions",
+        "tags": [
+          "Reader apps"
+        ],
+        "security": [
+          {
+            "appPassword": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`subscriptions`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked app password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/greader/reader/api/0/subscription/edit": {
+      "post": {
+        "summary": "Subscribe, unsubscribe, rename or move feeds",
+        "tags": [
+          "Reader apps"
+        ],
+        "security": [
+          {
+            "appPassword": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "ac",
+                  "s"
+                ],
+                "properties": {
+                  "ac": {
+                    "type": "string",
+                    "enum": [
+                      "subscribe",
+                      "unsubscribe",
+                      "edit"
+                    ]
+                  },
+                  "s": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "t": {
+                    "type": "string"
+                  },
+                  "a": {
+                    "type": "string",
+                    "description": "Label (folder) to move the feed to; created when missing."
+                  },
+                  "r": {
+                    "type": "string",
+                    "description": "Label to remove the feed from."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`OK`. A new address that needs approval is filed as a request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked app password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/greader/reader/api/0/subscription/quickadd": {
+      "post": {
+        "summary": "Subscribe to an address",
+        "tags": [
+          "Reader apps"
+        ],
+        "security": [
+          {
+            "appPassword": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "quickadd"
+                ],
+                "properties": {
+                  "quickadd": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`numResults` is 0 when the address waits for approval.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked app password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/greader/reader/api/0/tag/list": {
+      "get": {
+        "summary": "List folders as labels",
+        "tags": [
+          "Reader apps"
+        ],
+        "security": [
+          {
+            "appPassword": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`tags`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked app password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/greader/reader/api/0/rename-tag": {
+      "post": {
+        "summary": "Rename a folder",
+        "tags": [
+          "Reader apps"
+        ],
+        "security": [
+          {
+            "appPassword": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "s",
+                  "dest"
+                ],
+                "properties": {
+                  "s": {
+                    "type": "string"
+                  },
+                  "dest": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`OK`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked app password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown label.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/greader/reader/api/0/edit-tag": {
+      "post": {
+        "summary": "Change the read and starred state of items",
+        "tags": [
+          "Reader apps"
+        ],
+        "security": [
+          {
+            "appPassword": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "i"
+                ],
+                "properties": {
+                  "i": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "a": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "r": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`OK`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked app password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/greader/reader/api/0/unread-count": {
+      "get": {
+        "summary": "Unread counts of feeds, folders and the library",
+        "tags": [
+          "Reader apps"
+        ],
+        "security": [
+          {
+            "appPassword": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`max`, `unreadcounts`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked app password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/greader/reader/api/0/stream/items/ids": {
+      "get": {
+        "summary": "Item IDs of a stream, by arrival",
+        "tags": [
+          "Reader apps"
+        ],
+        "security": [
+          {
+            "appPassword": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "s",
+            "in": "query",
+            "required": false,
+            "description": "Stream ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "n",
+            "in": "query",
+            "required": false,
+            "description": "Number of items.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "r",
+            "in": "query",
+            "required": false,
+            "description": "`o` for oldest first.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ot",
+            "in": "query",
+            "required": false,
+            "description": "Only items that arrived at or after this Unix time.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "nt",
+            "in": "query",
+            "required": false,
+            "description": "Only items that arrived at or before this Unix time.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "it",
+            "in": "query",
+            "required": false,
+            "description": "State to include.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "xt",
+            "in": "query",
+            "required": false,
+            "description": "State to exclude, such as `user/-/state/com.google/read`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "c",
+            "in": "query",
+            "required": false,
+            "description": "`continuation` of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`itemRefs`, `continuation`. At most 10,000 per page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked app password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/greader/reader/api/0/stream/items/contents": {
+      "post": {
+        "summary": "Items by ID",
+        "tags": [
+          "Reader apps"
+        ],
+        "security": [
+          {
+            "appPassword": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "i"
+                ],
+                "properties": {
+                  "i": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "r": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`items`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked app password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/greader/reader/api/0/stream/contents/*": {
+      "get": {
+        "summary": "Items of a stream",
+        "tags": [
+          "Reader apps"
+        ],
+        "security": [
+          {
+            "appPassword": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "n",
+            "in": "query",
+            "required": false,
+            "description": "Number of items.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "r",
+            "in": "query",
+            "required": false,
+            "description": "`o` for oldest first.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ot",
+            "in": "query",
+            "required": false,
+            "description": "Only items that arrived at or after this Unix time.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "nt",
+            "in": "query",
+            "required": false,
+            "description": "Only items that arrived at or before this Unix time.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "it",
+            "in": "query",
+            "required": false,
+            "description": "State to include.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "xt",
+            "in": "query",
+            "required": false,
+            "description": "State to exclude, such as `user/-/state/com.google/read`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "c",
+            "in": "query",
+            "required": false,
+            "description": "`continuation` of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "The stream ID follows in the path, such as `feed/12` or `user/-/label/News`.",
+        "responses": {
+          "200": {
+            "description": "`items`, `continuation`. At most 250 per page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked app password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/greader/reader/api/0/mark-all-as-read": {
+      "post": {
+        "summary": "Mark a stream read",
+        "tags": [
+          "Reader apps"
+        ],
+        "security": [
+          {
+            "appPassword": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "s"
+                ],
+                "properties": {
+                  "s": {
+                    "type": "string"
+                  },
+                  "ts": {
+                    "type": "string",
+                    "description": "Items that arrived later stay unread."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "`OK`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, unknown or revoked app password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or database error.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -4434,6 +5837,12 @@
         "in": "cookie",
         "name": "pulse_session",
         "description": "Opaque session token, valid for 14 days. Only its hash is stored."
+      },
+      "appPassword": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "`GoogleLogin auth=<app password>`. App passwords are created under `/api/app-passwords` and work only for the `/api/greader` routes."
       }
     },
     "headers": {
@@ -4462,6 +5871,36 @@
             "type": "integer",
             "minimum": 5,
             "maximum": 1440
+          }
+        }
+      },
+      "AppPassword": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "createdAt",
+          "lastUsedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Updated at most once an hour."
           }
         }
       },

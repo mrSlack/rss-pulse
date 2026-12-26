@@ -27,13 +27,14 @@ type Props = {
   onEditProfile: () => void;
   onImportSubscriptions: () => void;
   onManageRules: () => void;
+  onManageApps: () => void;
   onShowShortcuts: () => void;
   onSignOut: () => void;
 };
 
 export function Topbar({
   ref, user, search, onSearchChange, theme, onToggleTheme, refreshing, onRefresh, mobileNavOpen, onToggleMobileNav,
-  adminActive, onAdmin, onEditProfile, onImportSubscriptions, onManageRules, onShowShortcuts, onSignOut,
+  adminActive, onAdmin, onEditProfile, onImportSubscriptions, onManageRules, onManageApps, onShowShortcuts, onSignOut,
 }: Props) {
   const { t } = useTranslation();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -83,7 +84,7 @@ export function Topbar({
           <Icon name="refresh" size={18} />
         </button>
         <span className="topbar-divider" />
-        <ProfileMenu user={user} placement="topbar" adminActive={adminActive} onAdmin={onAdmin} onEditProfile={onEditProfile} onImportSubscriptions={onImportSubscriptions} onManageRules={onManageRules} onShowShortcuts={onShowShortcuts} onSignOut={onSignOut} />
+        <ProfileMenu user={user} placement="topbar" adminActive={adminActive} onAdmin={onAdmin} onEditProfile={onEditProfile} onImportSubscriptions={onImportSubscriptions} onManageRules={onManageRules} onManageApps={onManageApps} onShowShortcuts={onShowShortcuts} onSignOut={onSignOut} />
       </div>
     </header>
   );

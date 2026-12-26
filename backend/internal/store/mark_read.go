@@ -78,13 +78,15 @@ func newArticleQuery(userID int64, filter ArticleFilter) *articleQuery {
 }
 
 // MarkReadBound limits a bulk mark-read to what the caller has seen. At least
-// one field must be set; with both, an article must satisfy both.
+// one field must be set; an article must satisfy all that are.
 type MarkReadBound struct {
 	// PublishedAt keeps articles published after it unread.
 	PublishedAt *time.Time
 	// ArticleID keeps articles ingested after the caller loaded its list (a
 	// higher ID) unread, including ones with an old publication date.
 	ArticleID *int64
+	// CreatedAt keeps articles ingested after it unread.
+	CreatedAt *time.Time
 }
 
 // ErrMarkReadUnbounded reports a bulk mark-read without any bound.
@@ -103,12 +105,15 @@ func (s *Store) LatestArticleID(ctx context.Context) (int64, error) {
 // statement, and returns how many articles changed. The bound keeps articles
 // that arrived after the caller loaded its list unread.
 func (s *Store) MarkArticlesReadForUser(ctx context.Context, userID int64, filter ArticleFilter, bound MarkReadBound) (int64, error) {
-	if bound.PublishedAt == nil && bound.ArticleID == nil {
+	if bound == (MarkReadBound{}) {
 		return 0, ErrMarkReadUnbounded
 	}
 	q := newArticleQuery(userID, filter)
 	if bound.PublishedAt != nil {
 		q.conditions = append(q.conditions, "a.published_at <= "+q.add(*bound.PublishedAt))
+	}
+	if bound.CreatedAt != nil {
+		q.conditions = append(q.conditions, "a.created_at <= "+q.add(*bound.CreatedAt))
 	}
 	if bound.ArticleID != nil {
 		q.conditions = append(q.conditions, "a.id <= "+q.add(*bound.ArticleID))

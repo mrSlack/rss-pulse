@@ -97,7 +97,7 @@ func (s *Store) ChangeUserPassword(ctx context.Context, userID int64, passwordHa
 	if _, err := tx.Exec(ctx, `UPDATE users SET password_hash=$2,updated_at=NOW() WHERE id=$1`, userID, passwordHash); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2`, userID, currentSessionHash); err != nil {
+	if err := revokeCredentials(ctx, tx, userID, currentSessionHash); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -118,7 +118,7 @@ func (s *Store) ResetUserPassword(ctx context.Context, userID int64, passwordHas
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, userID); err != nil {
+	if err := revokeCredentials(ctx, tx, userID, ""); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -157,7 +157,7 @@ func (s *Store) CreateUser(ctx context.Context, email, passwordHash, role string
 
 // UpdateUserAdmin applies an administrator's account changes. The last active
 // (enabled) Administrator can neither be demoted nor disabled. Changing the role or
-// disabling the account deletes all of that user's sessions in the same transaction,
+// disabling the account deletes all of that user's sessions and app passwords in the same transaction,
 // so the new role or the block takes effect on the next request.
 func (s *Store) UpdateUserAdmin(ctx context.Context, userID int64, update UserAdminUpdate, actorID int64) error {
 	tx, err := s.pool.Begin(ctx)
@@ -202,14 +202,15 @@ func (s *Store) UpdateUserAdmin(ctx context.Context, userID int64, update UserAd
 		return err
 	}
 	if nextRole != currentRole || (nextDisabled && !currentlyDisabled) {
-		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, userID); err != nil {
+		if err := revokeCredentials(ctx, tx, userID, ""); err != nil {
 			return err
 		}
 	}
 	return tx.Commit(ctx)
 }
 
-// RevokeUserSessions signs a user out everywhere by deleting all of their sessions.
+// RevokeUserSessions signs a user out everywhere by deleting all of their sessions
+// and app passwords.
 func (s *Store) RevokeUserSessions(ctx context.Context, userID int64) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -223,7 +224,7 @@ func (s *Store) RevokeUserSessions(ctx context.Context, userID int64) error {
 	if !exists {
 		return ErrNotFound
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, userID); err != nil {
+	if err := revokeCredentials(ctx, tx, userID, ""); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

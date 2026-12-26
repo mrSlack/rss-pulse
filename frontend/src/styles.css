@@ -330,6 +330,11 @@ a { color: inherit; text-decoration: none; }
 .reading-media video { max-height: 60vh; background: #000; border-radius: 7px; }
 .reading-media a { justify-self: start; color: var(--green-dark); font-size: 12px; }
 .article-media-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+.app-connection { display: grid; gap: 8px; margin: 0 0 14px; padding: 13px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 7px; font-size: 13px; }
+.app-connection dt { color: var(--muted); font-size: 11px; }
+.app-connection dd { margin: 0; color: var(--text-strong); overflow-wrap: anywhere; user-select: all; }
+.app-connection strong { font-family: ui-monospace, monospace; }
+.app-password-once { margin: 0 0 14px; color: var(--green-dark); font-size: 12px; }
 .rule-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .rule-list { margin-top: 18px; }
 .feed-failing { display: inline-flex; flex: 0 0 auto; margin-inline: 6px; color: #b2622b; }

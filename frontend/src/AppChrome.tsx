@@ -25,6 +25,7 @@ const iconShapes: Record<string, ReactNode> = {
   logout: <><path d="M10 17l5-5-5-5M15 12H3" /><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></>,
   edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4 11.5-11.5Z" /></>,
   chevron: <path d="m7 10 5 5 5-5" />,
+  phone: <><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 18h2" /></>,
   play: <path d="M8 5.5v13l10.5-6.5L8 5.5Z" />,
   filter: <path d="M4 5h16l-6.5 7.5V19l-3 1.5v-8L4 5Z" />,
   alert: <><path d="M12 4 2.8 19.5h18.4L12 4Z" /><path d="M12 10v4.5M12 17h.01" /></>,
@@ -49,6 +50,7 @@ export function ProfileMenu({
   onEditProfile,
   onImportSubscriptions,
   onManageRules,
+  onManageApps,
   onShowShortcuts,
   onSignOut,
 }: {
@@ -59,6 +61,7 @@ export function ProfileMenu({
   onEditProfile: () => void;
   onImportSubscriptions?: () => void;
   onManageRules?: () => void;
+  onManageApps?: () => void;
   onShowShortcuts?: () => void;
   onSignOut: () => void;
 }) {
@@ -119,6 +122,9 @@ export function ProfileMenu({
         </button>}
         {onManageRules && <button className="profile-menu-item" type="button" onClick={() => runAction(onManageRules)}>
           <Icon name="filter" size={17} /><span>{t('rules.title')}</span>
+        </button>}
+        {onManageApps && <button className="profile-menu-item" type="button" onClick={() => runAction(onManageApps)}>
+          <Icon name="phone" size={17} /><span>{t('appPasswords.title')}</span>
         </button>}
         {onShowShortcuts && <button className="profile-menu-item" type="button" onClick={() => runAction(onShowShortcuts)}>
           <Icon name="keyboard" size={17} /><span>{t('shortcuts.title')}</span>

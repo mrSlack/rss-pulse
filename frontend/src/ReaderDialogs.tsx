@@ -11,6 +11,7 @@ const FolderManager = lazy(() => import('./FolderManager').then((module) => ({ d
 const FolderDeleteDialog = lazy(() => import('./FolderManager').then((module) => ({ default: module.FolderDeleteDialog })));
 const OpmlImportModal = lazy(() => import('./OpmlImportModal').then((module) => ({ default: module.OpmlImportModal })));
 const ProfileModal = lazy(() => import('./ProfileModal').then((module) => ({ default: module.ProfileModal })));
+const AppPasswordsModal = lazy(() => import('./AppPasswordsModal').then((module) => ({ default: module.AppPasswordsModal })));
 const RulesModal = lazy(() => import('./RulesModal').then((module) => ({ default: module.RulesModal })));
 const ShortcutsDialog = lazy(() => import('./ShortcutsDialog').then((module) => ({ default: module.ShortcutsDialog })));
 
@@ -26,6 +27,7 @@ export type ReaderDialog =
   | { kind: 'markAllRead' }
   | { kind: 'importOpml' }
   | { kind: 'rules' }
+  | { kind: 'appPasswords' }
   | { kind: 'shortcuts' };
 
 type Props = {
@@ -74,6 +76,8 @@ function ReaderDialog({ dialog, onOpen, onClose, user, feeds, folders, viewTitle
       return <MarkAllReadDialog viewTitle={viewTitle} onConfirm={handlers.onMarkAllRead} onClose={onClose} />;
     case 'importOpml':
       return <OpmlImportModal onClose={onClose} onImported={handlers.onImported} />;
+    case 'appPasswords':
+      return <AppPasswordsModal email={user.email} onClose={onClose} />;
     case 'rules':
       return <RulesModal feeds={feeds} onClose={onClose} />;
     case 'shortcuts':

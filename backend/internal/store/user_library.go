@@ -219,7 +219,7 @@ func (s *Store) ListFeedsForUser(ctx context.Context, userID int64) ([]Feed, err
 			SELECT uf.id, uf.feed_source_id, uf.folder_id FROM user_feeds uf WHERE uf.user_id = $1
 		),`+unreadCountsCTE("$1")+`
 		SELECT uf.id, COALESCE(uf.title_override, fs.title), fs.url, uf.folder_id, d.name,
-		       unread.n::int, fs.last_checked_at, fs.last_error, fs.last_success_at, fs.failure_count
+		       unread.n::int, fs.last_checked_at, fs.last_error, fs.last_success_at, fs.failure_count, fs.site_url
 		FROM user_feeds uf
 		JOIN unread ON unread.feed_id = uf.id
 		JOIN feed_sources fs ON fs.id = uf.feed_source_id
@@ -233,7 +233,7 @@ func (s *Store) ListFeedsForUser(ctx context.Context, userID int64) ([]Feed, err
 	result := make([]Feed, 0)
 	for rows.Next() {
 		var feed Feed
-		if err := rows.Scan(&feed.ID, &feed.Title, &feed.URL, &feed.FolderID, &feed.FolderName, &feed.UnreadCount, &feed.LastCheckedAt, &feed.LastError, &feed.LastSuccessAt, &feed.FailureCount); err != nil {
+		if err := rows.Scan(&feed.ID, &feed.Title, &feed.URL, &feed.FolderID, &feed.FolderName, &feed.UnreadCount, &feed.LastCheckedAt, &feed.LastError, &feed.LastSuccessAt, &feed.FailureCount, &feed.SiteURL); err != nil {
 			return nil, err
 		}
 		result = append(result, feed)
@@ -438,6 +438,12 @@ type articleStateExecutor interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
+// articleStateConflictSQL changes an existing state to the read and saved values $3 and
+// $4; NULL keeps a value. An article a rule hid is read; marking it unread shows it again.
+const articleStateConflictSQL = `ON CONFLICT (user_id, article_id) DO UPDATE SET
+	is_read = COALESCE($3, user_article_states.is_read), is_saved = COALESCE($4, user_article_states.is_saved),
+	is_hidden = user_article_states.is_hidden AND COALESCE($3, user_article_states.is_read), updated_at = NOW()`
+
 func updateArticleState(ctx context.Context, db articleStateExecutor, userID, articleID int64, isRead, isSaved, isLiked *bool) error {
 	var subscribed bool
 	if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM articles a JOIN user_feeds uf ON uf.feed_source_id = a.feed_source_id WHERE a.id = $1 AND uf.user_id = $2)`, articleID, userID).Scan(&subscribed); err != nil {
@@ -448,11 +454,7 @@ func updateArticleState(ctx context.Context, db articleStateExecutor, userID, ar
 	}
 	if isRead != nil || isSaved != nil {
 		if _, err := db.Exec(ctx, `INSERT INTO user_article_states (user_id, article_id, is_read, is_saved)
-			VALUES ($1, $2, COALESCE($3, FALSE), COALESCE($4, FALSE))
-			ON CONFLICT (user_id, article_id) DO UPDATE SET
-			is_read = COALESCE($3, user_article_states.is_read), is_saved = COALESCE($4, user_article_states.is_saved),
-			-- An article a rule hid is read; marking it unread shows it again.
-			is_hidden = user_article_states.is_hidden AND COALESCE($3, user_article_states.is_read), updated_at = NOW()`, userID, articleID, isRead, isSaved); err != nil {
+			VALUES ($1, $2, COALESCE($3, FALSE), COALESCE($4, FALSE)) `+articleStateConflictSQL, userID, articleID, isRead, isSaved); err != nil {
 			return err
 		}
 	}

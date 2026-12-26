@@ -36,6 +36,8 @@ export type Feed = {
 
 /** What a rule does to new articles: hide them, mark them read, or save them for later. */
 export type RuleAction = 'hide' | 'read' | 'save';
+/** Lets a feed reader app use the library; the password itself is only returned on creation. */
+export type AppPassword = { id: number; name: string; createdAt: string; lastUsedAt: string | null };
 export type Rule = { id: number; term: string; action: RuleAction; feedId: number | null };
 
 export type Article = {
@@ -351,6 +353,9 @@ export const api = {
   getRules: (signal?: AbortSignal) => request<Rule[]>('/rules', { signal }),
   createRule: (rule: Omit<Rule, 'id'>) => request<Rule>('/rules', { method: 'POST', body: JSON.stringify(rule) }),
   deleteRule: (id: number) => request<void>(`/rules/${id}`, { method: 'DELETE' }),
+  getAppPasswords: (signal?: AbortSignal) => request<AppPassword[]>('/app-passwords', { signal }),
+  createAppPassword: (name: string) => request<AppPassword & { password: string }>('/app-passwords', { method: 'POST', body: JSON.stringify({ name }) }),
+  deleteAppPassword: (id: number) => request<void>(`/app-passwords/${id}`, { method: 'DELETE' }),
   createFolder: (name: string, color: FolderColor) =>
     request<Folder>('/folders', {
       method: 'POST',

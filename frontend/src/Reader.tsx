@@ -178,6 +178,7 @@ export function Reader({ user, theme, onToggleTheme, onUserUpdated, onSignOut, o
         onEditProfile={() => setModal({ kind: 'profile' })}
         onImportSubscriptions={() => setModal({ kind: 'importOpml' })}
         onManageRules={() => setModal({ kind: 'rules' })}
+        onManageApps={() => setModal({ kind: 'appPasswords' })}
         onShowShortcuts={() => setModal({ kind: 'shortcuts' })}
         onSignOut={() => void signOut()}
         onCloseMobileNav={() => view.setMobileNavOpen(false)}
@@ -200,6 +201,7 @@ export function Reader({ user, theme, onToggleTheme, onUserUpdated, onSignOut, o
           onEditProfile={() => setModal({ kind: 'profile' })}
           onImportSubscriptions={() => setModal({ kind: 'importOpml' })}
           onManageRules={() => setModal({ kind: 'rules' })}
+          onManageApps={() => setModal({ kind: 'appPasswords' })}
           onShowShortcuts={() => setModal({ kind: 'shortcuts' })}
           onSignOut={() => void signOut()}
         />

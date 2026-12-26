@@ -25,6 +25,12 @@ type sessionUserKey struct{}
 
 func (h *Handler) sameOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The Google Reader compatible API ignores cookies, and other sites cannot send its
+		// Authorization header, so its native clients need no Origin.
+		if strings.HasPrefix(r.URL.Path, greaderPrefix) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
 			if !isSameOrigin(r) {
 				writeError(w, http.StatusForbidden, "auth.same_origin", "This request must come from this site.")

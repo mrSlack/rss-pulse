@@ -42,6 +42,7 @@ type Props = {
   onEditProfile: () => void;
   onImportSubscriptions?: () => void;
   onManageRules?: () => void;
+  onManageApps?: () => void;
   onShowShortcuts?: () => void;
   onSignOut: () => void;
   onCloseMobileNav: () => void;
@@ -73,6 +74,7 @@ export function LibrarySidebar({
   onEditProfile,
   onImportSubscriptions,
   onManageRules,
+  onManageApps,
   onShowShortcuts,
   onSignOut,
   onCloseMobileNav,
@@ -173,7 +175,7 @@ export function LibrarySidebar({
 
       <div className="sidebar-bottom">
         <div className="sync-indicator"><span className="sync-dot" /><span>{t('nav.localLibrary')}</span></div>
-        <ProfileMenu user={user} placement="sidebar" adminActive={adminView} onAdmin={onAdmin} onEditProfile={onEditProfile} onImportSubscriptions={onImportSubscriptions} onManageRules={onManageRules} onShowShortcuts={onShowShortcuts} onSignOut={onSignOut} />
+        <ProfileMenu user={user} placement="sidebar" adminActive={adminView} onAdmin={onAdmin} onEditProfile={onEditProfile} onImportSubscriptions={onImportSubscriptions} onManageRules={onManageRules} onManageApps={onManageApps} onShowShortcuts={onShowShortcuts} onSignOut={onSignOut} />
       </div>
     </aside>
     {mobileNavOpen && <button className="mobile-scrim" aria-label={t('nav.closeMenu')} onClick={onCloseMobileNav} />}

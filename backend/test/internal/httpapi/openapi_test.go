@@ -91,7 +91,7 @@ func TestOpenAPIDescribesExactlyTheRegisteredRoutes(t *testing.T) {
 }
 
 func TestOpenAPIDocumentsSecurityAndResponses(t *testing.T) {
-	public := []string{"GET /api/health", "GET /api/health/live", "GET /api/health/ready", "POST /api/auth/login", "POST /api/auth/logout"}
+	public := []string{"GET /api/health", "GET /api/health/live", "GET /api/health/ready", "POST /api/auth/login", "POST /api/auth/logout", "POST /api/greader/accounts/ClientLogin"}
 	for path, operations := range loadOpenAPI(t) {
 		for method, operation := range operations {
 			route := strings.ToUpper(method) + " " + path
